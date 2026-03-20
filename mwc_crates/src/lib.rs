@@ -9,7 +9,6 @@ pub use backtrace;
 pub use base64;
 pub use bigdecimal;
 pub use bit_vec;
-pub use bitcoin_hashes;
 pub use bitflags;
 pub use bitstream_io;
 pub use blake2_rfc;
