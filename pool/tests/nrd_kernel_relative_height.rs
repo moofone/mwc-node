@@ -15,23 +15,19 @@
 
 pub mod common;
 
-use self::core::consensus;
-use self::core::core::hash::Hashed;
-use self::core::core::{HeaderVersion, KernelFeatures, NRDRelativeHeight, TxKernel};
-use self::core::global;
-use self::core::libtx::aggsig;
-use self::keychain::{BlindingFactor, ExtKeychain, Keychain};
-use self::pool::types::PoolError;
 use crate::common::*;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_pool as pool;
-use mwc_util as util;
+use mwc_core::consensus;
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::{HeaderVersion, KernelFeatures, NRDRelativeHeight, TxKernel};
+use mwc_core::global;
+use mwc_core::libtx::aggsig;
+use mwc_keychain::{BlindingFactor, ExtKeychain, Keychain};
+use mwc_pool::types::PoolError;
 use std::sync::Arc;
 
 #[test]
 fn test_nrd_kernel_relative_height() -> Result<(), PoolError> {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_accept_fee_base(10);
 	global::set_local_nrd_enabled(true);

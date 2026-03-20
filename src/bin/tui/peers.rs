@@ -17,21 +17,21 @@
 
 use std::cmp::Ordering;
 
-use crate::servers::{PeerStats, ServerStats};
+use mwc_servers::{PeerStats, ServerStats};
 
-use chrono::prelude::*;
-use humansize::{file_size_opts::CONVENTIONAL, FileSize};
+use mwc_crates::chrono::prelude::*;
+use mwc_crates::humansize::{file_size_opts::CONVENTIONAL, FileSize};
 
-use cursive::direction::Orientation;
-use cursive::event::Key;
-use cursive::traits::{Nameable, Resizable};
-use cursive::view::View;
-use cursive::views::{Dialog, LinearLayout, OnEventView, ResizedView, TextView};
-use cursive::Cursive;
+use mwc_crates::cursive::direction::Orientation;
+use mwc_crates::cursive::event::Key;
+use mwc_crates::cursive::traits::{Nameable, Resizable};
+use mwc_crates::cursive::view::View;
+use mwc_crates::cursive::views::{Dialog, LinearLayout, OnEventView, ResizedView, TextView};
+use mwc_crates::cursive::Cursive;
 
 use crate::tui::constants::{MAIN_MENU, TABLE_PEER_STATUS, VIEW_PEER_SYNC};
 use crate::tui::types::TUIStatusListener;
-use cursive_table_view::{TableView, TableViewItem};
+use mwc_crates::cursive_table_view::{TableView, TableViewItem};
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 pub enum PeerColumn {

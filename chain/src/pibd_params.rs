@@ -17,11 +17,13 @@
 //! Note these are for experimentation via compilation, not meant to be exposed as
 //! configuration parameters anywhere
 
-use chrono::{DateTime, Utc};
+use mwc_crates::chrono::{DateTime, Utc};
+use mwc_crates::log::debug;
+use mwc_crates::num_cpus;
+use mwc_crates::sysinfo::{MemoryRefreshKind, RefreshKind, System};
 use std::cmp;
 use std::sync::Arc;
 use std::sync::RwLock;
-use sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 /// Segment heights for Header Hashes. Note, this number is needs to be the same for all network
 pub const PIBD_MESSAGE_SIZE_LIMIT: usize = 256 * 1034; // Let's use 256k messages max. I think we should be good to handle that
@@ -52,7 +54,7 @@ struct SysMemoryInfo {
 impl SysMemoryInfo {
 	fn update() -> Self {
 		let sys = System::new_with_specifics(
-			RefreshKind::new().with_memory(MemoryRefreshKind::new().with_ram()),
+			RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
 		);
 		let available_memory_mb = sys.available_memory() / 1024 / 1024;
 		debug!("System Available Memory: {} mb", available_memory_mb);
@@ -260,17 +262,18 @@ impl PibdParams {
 
 #[cfg(test)]
 mod tests {
-	use sysinfo::{MemoryRefreshKind, RefreshKind, System};
+	use mwc_crates::num_cpus;
+	use mwc_crates::sysinfo::{MemoryRefreshKind, RefreshKind, System};
 
 	#[test]
 	fn check_sys_info() {
 		// Please note that we use "new_all" to ensure that all lists of
 		// CPUs and processes are filled!
 		let mut sys = System::new_with_specifics(
-			RefreshKind::new().with_memory(MemoryRefreshKind::new().with_ram()),
+			RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
 		);
 
-		sys.refresh_memory_specifics(MemoryRefreshKind::new().with_ram());
+		sys.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
 
 		println!("=> system:");
 		// RAM and swap information:

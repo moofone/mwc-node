@@ -17,15 +17,15 @@
 
 use std::cmp::Ordering;
 
-use chrono::prelude::{DateTime, Utc};
-use cursive::direction::Orientation;
-use cursive::event::Key;
-use cursive::traits::{Nameable, Resizable};
-use cursive::view::View;
-use cursive::views::{
+use mwc_crates::chrono::prelude::{DateTime, Utc};
+use mwc_crates::cursive::direction::Orientation;
+use mwc_crates::cursive::event::Key;
+use mwc_crates::cursive::traits::{Nameable, Resizable};
+use mwc_crates::cursive::view::View;
+use mwc_crates::cursive::views::{
 	Button, Dialog, LinearLayout, OnEventView, Panel, ResizedView, StackView, TextView,
 };
-use cursive::Cursive;
+use mwc_crates::cursive::Cursive;
 use std::sync::atomic;
 use std::time;
 
@@ -34,8 +34,8 @@ use crate::tui::constants::{
 };
 use crate::tui::types::TUIStatusListener;
 
-use crate::servers::{DiffBlock, ServerStats, WorkerStats};
-use cursive_table_view::{TableView, TableViewItem};
+use mwc_crates::cursive_table_view::{TableView, TableViewItem};
+use mwc_servers::{DiffBlock, ServerStats, WorkerStats};
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 enum StratumWorkerColumn {

@@ -18,7 +18,8 @@
 use crate::core::hash::Hash;
 use crate::core::pmmr::{self, Backend, ReadablePMMR, ReadonlyPMMR, VecBackend, PMMR};
 use crate::ser::{Error, PMMRIndexHashable, PMMRable, Readable, Reader, Writeable, Writer};
-use croaring::Bitmap;
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::thiserror;
 use std::cmp::min;
 use std::fmt;
 use std::fmt::{Debug, Display};

@@ -13,9 +13,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use mwc_crates::crossbeam;
+use mwc_crates::log::{debug, error, warn};
+use mwc_crates::num_cpus;
 use std::{iter, marker, ops::Range, u64};
 
-use croaring::Bitmap;
+use mwc_crates::croaring::Bitmap;
 
 use crate::core::hash::{Hash, ZERO_HASH};
 use crate::core::merkle_proof::MerkleProof;

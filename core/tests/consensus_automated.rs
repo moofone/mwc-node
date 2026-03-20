@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use chrono::Utc;
 use mwc_core::consensus::{
 	next_difficulty, HeaderDifficultyInfo, AR_SCALE_DAMP_FACTOR, BLOCK_TIME_SEC,
 	DIFFICULTY_ADJUST_WINDOW, MIN_DIFFICULTY,
 };
 use mwc_core::global;
 use mwc_core::pow::Difficulty;
+use mwc_crates::chrono::Utc;
 use std::collections::VecDeque;
 
 /// Checks different next_target adjustments and difficulty boundaries

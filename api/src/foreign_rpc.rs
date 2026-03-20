@@ -15,21 +15,23 @@
 
 //! JSON-RPC Stub generation for the Foreign API
 
-use crate::core::core::hash::Hash;
-use crate::core::core::transaction::Transaction;
 use crate::foreign::Foreign;
 use crate::handlers::utils::w;
-use crate::pool::PoolEntry;
-use crate::pool::{BlockChain, PoolAdapter};
 use crate::rest::Error;
 use crate::types::{
 	BlockHeaderPrintable, BlockListing, BlockPrintable, LocatedTxKernel, OutputListing,
 	OutputPrintable, Tip, Version,
 };
-use crate::{util, Libp2pMessages, Libp2pPeers};
+use crate::{Libp2pMessages, Libp2pPeers};
+use mwc_core::core::hash::Hash;
+use mwc_core::core::transaction::Transaction;
+use mwc_crates::easy_jsonrpc_mwc;
+use mwc_crates::sysinfo;
+use mwc_crates::sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 use mwc_p2p::types::{PeerInfoDisplayLegacy, ProcessStatus};
+use mwc_pool::PoolEntry;
+use mwc_pool::{BlockChain, PoolAdapter};
 use std::time::Instant;
-use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 
 /// Public definition used to generate Node jsonrpc api.
 /// * When running `mwc` with defaults, the V2 api is available at
@@ -1200,7 +1202,7 @@ where
 	) -> Result<BlockHeaderPrintable, Error> {
 		let mut parsed_hash: Option<Hash> = None;
 		if let Some(hash) = hash {
-			let vec = util::from_hex(&hash)
+			let vec = mwc_util::from_hex(&hash)
 				.map_err(|e| Error::Argument(format!("invalid block hash: {}", e)))?;
 			parsed_hash = Some(Hash::from_vec(&vec));
 		}
@@ -1226,7 +1228,7 @@ where
 	) -> Result<BlockPrintable, Error> {
 		let mut parsed_hash: Option<Hash> = None;
 		if let Some(hash) = hash {
-			let vec = util::from_hex(&hash)
+			let vec = mwc_util::from_hex(&hash)
 				.map_err(|e| Error::Argument(format!("invalid block hash: {}", e)))?;
 			parsed_hash = Some(Hash::from_vec(&vec));
 		}

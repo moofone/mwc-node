@@ -13,16 +13,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use cursive::theme::{BaseColor, Color, ColorStyle};
-use cursive::traits::Nameable;
-use cursive::view::View;
-use cursive::views::ResizedView;
-use cursive::{Cursive, Printer};
+use mwc_crates::cursive::theme::{BaseColor, Color, ColorStyle};
+use mwc_crates::cursive::traits::Nameable;
+use mwc_crates::cursive::view::View;
+use mwc_crates::cursive::views::ResizedView;
+use mwc_crates::cursive::{Cursive, Printer};
 
 use crate::tui::constants::VIEW_LOGS;
-use cursive::utils::lines::spans::{LinesIterator, Row};
-use cursive::utils::markup::StyledString;
-use log::Level;
+use mwc_crates::cursive::utils::lines::spans::{LinesIterator, Row};
+use mwc_crates::cursive::utils::markup::StyledString;
+use mwc_crates::log::Level;
 use mwc_util::logger::LogEntry;
 use std::collections::VecDeque;
 

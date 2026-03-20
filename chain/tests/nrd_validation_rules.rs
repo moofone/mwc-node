@@ -15,21 +15,17 @@
 
 mod chain_test_helper;
 
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_util as util;
 use std::collections::VecDeque;
 
 use self::chain_test_helper::{clean_output_dir, genesis_block, init_chain};
-use crate::chain::{Chain, Error, Options};
-use crate::core::core::{
+use mwc_chain::{Chain, Error, Options};
+use mwc_core::core::{
 	Block, BlockHeader, KernelFeatures, NRDRelativeHeight, Transaction, TxKernel,
 };
-use crate::core::libtx::{aggsig, build, reward, ProofBuilder};
-use crate::core::{consensus, global, pow};
-use crate::keychain::{BlindingFactor, ExtKeychain, ExtKeychainPath, Identifier, Keychain};
-use chrono::Duration;
+use mwc_core::libtx::{aggsig, build, reward, ProofBuilder};
+use mwc_core::{consensus, global, pow};
+use mwc_crates::chrono::Duration;
+use mwc_keychain::{BlindingFactor, ExtKeychain, ExtKeychainPath, Identifier, Keychain};
 
 fn build_block<K>(
 	chain: &Chain,
@@ -106,7 +102,7 @@ fn process_block_nrd_validation() -> Result<(), Error> {
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(true);
 
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	let chain_dir = ".mwc.nrd_kernel";
 	clean_output_dir(chain_dir);
@@ -226,7 +222,7 @@ fn process_block_nrd_validation_relative_height_1() -> Result<(), Error> {
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(true);
 
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	let chain_dir = ".mwc.nrd_kernel_relative_height_1";
 	clean_output_dir(chain_dir);
@@ -326,7 +322,7 @@ fn process_block_nrd_validation_fork() -> Result<(), Error> {
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(true);
 
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	let chain_dir = ".mwc.nrd_kernel_fork";
 	clean_output_dir(chain_dir);

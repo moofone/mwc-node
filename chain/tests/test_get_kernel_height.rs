@@ -13,12 +13,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_util as util;
-
 mod chain_test_helper;
 
 use self::chain_test_helper::{clean_output_dir, mine_chain};
-use util::secp::pedersen::Commitment;
+use mwc_crates::secp::pedersen::Commitment;
 
 #[test]
 fn test_get_kernel_height() {

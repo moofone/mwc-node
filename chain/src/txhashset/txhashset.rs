@@ -16,28 +16,31 @@
 //! Utility structs to handle the 3 MMRs (output, rangeproof,
 //! kernel) along the overall header MMR conveniently and transactionally.
 
-use crate::core::consensus::WEEK_HEIGHT;
-use crate::core::core::committed::Committed;
-use crate::core::core::hash::{Hash, Hashed};
-use crate::core::core::merkle_proof::MerkleProof;
-use crate::core::core::pmmr::{self, Backend, ReadablePMMR, ReadonlyPMMR, RewindablePMMR, PMMR};
-use crate::core::core::{
-	Block, BlockHeader, KernelFeatures, Output, OutputIdentifier, Segment, TxKernel,
-};
-use crate::core::global;
-use crate::core::ser::{PMMRable, ProtocolVersion};
 use crate::error::Error;
 use crate::linked_list::{ListIndex, PruneableListIndex, RewindableListIndex};
 use crate::store::{self, Batch, ChainStore};
 use crate::txhashset::{BitmapAccumulator, RewindableKernelView, UTXOView};
 use crate::types::{CommitPos, HashHeight, Tip, TxHashSetRoots};
-use crate::util::secp::pedersen::{Commitment, RangeProof};
-use crate::util::{file, secp_static, zip, StopState};
 use crate::{SyncState, SyncStatus};
-use croaring::Bitmap;
-use crossbeam::thread::ScopedJoinHandle;
+use mwc_core::consensus::WEEK_HEIGHT;
+use mwc_core::core::committed::Committed;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::merkle_proof::MerkleProof;
+use mwc_core::core::pmmr::{self, Backend, ReadablePMMR, ReadonlyPMMR, RewindablePMMR, PMMR};
+use mwc_core::core::{
+	Block, BlockHeader, KernelFeatures, Output, OutputIdentifier, Segment, TxKernel,
+};
+use mwc_core::global;
+use mwc_core::ser::{PMMRable, ProtocolVersion};
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::crossbeam;
+use mwc_crates::crossbeam::thread::ScopedJoinHandle;
+use mwc_crates::log::{debug, error, info, trace, warn};
+use mwc_crates::num_cpus;
+use mwc_crates::secp::pedersen::{Commitment, RangeProof};
+use mwc_crates::secp::Secp256k1;
 use mwc_store::pmmr::{clean_files_by_prefix, PMMRBackend};
-use mwc_util::secp::Secp256k1;
+use mwc_util::{file, secp_static, zip, StopState};
 use std::cmp::Ordering;
 use std::collections::VecDeque;
 use std::fs::{self, File};

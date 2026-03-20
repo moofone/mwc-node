@@ -13,17 +13,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use self::chain::txhashset::BitmapAccumulator;
-use self::core::core::hash::Hash;
-use self::core::ser::PMMRIndexHashable;
-use bit_vec::BitVec;
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_util as util;
+use mwc_chain::txhashset::BitmapAccumulator;
+use mwc_core::core::hash::Hash;
+use mwc_core::ser::PMMRIndexHashable;
+use mwc_crates::bit_vec::BitVec;
 
 #[test]
 fn test_bitmap_accumulator() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	let mut accumulator = BitmapAccumulator::new();
 	assert_eq!(accumulator.root().unwrap(), Hash::default());

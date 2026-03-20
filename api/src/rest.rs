@@ -21,15 +21,21 @@
 
 use crate::router::{Handler, HandlerObj, ResponseFuture, Router, RouterError};
 use crate::web::response;
-use futures::channel::oneshot;
-use hyper::server::accept;
-use hyper::service::make_service_fn;
-use hyper::{Body, Request, Server, StatusCode};
+use mwc_crates::async_stream;
+use mwc_crates::futures::channel::oneshot;
+use mwc_crates::hyper::server::accept;
+use mwc_crates::hyper::service::make_service_fn;
+use mwc_crates::hyper::{Body, Request, Server, StatusCode};
+use mwc_crates::log::{debug, error, info, warn};
+use mwc_crates::rustls;
+use mwc_crates::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use mwc_crates::rustls::ServerConfig;
+use mwc_crates::rustls_pemfile;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
+use mwc_crates::tokio::net::TcpListener;
+use mwc_crates::tokio_rustls::TlsAcceptor;
 use mwc_util::run_global_async_block;
-use mwc_util::tokio::net::TcpListener;
-use mwc_util::tokio_rustls::TlsAcceptor;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use rustls::ServerConfig;
 use std::convert::Infallible;
 use std::fs::File;
 use std::net::SocketAddr;
@@ -38,6 +44,7 @@ use std::{io, thread};
 
 /// Errors that can be returned by an ApiEndpoint implementation.
 #[derive(Clone, Eq, PartialEq, Debug, thiserror::Error, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum Error {
 	#[error("API Internal error: {0}")]
 	Internal(String),
@@ -58,8 +65,8 @@ pub enum Error {
 	P2pError(String),
 }
 
-impl From<crate::chain::Error> for Error {
-	fn from(error: crate::chain::Error) -> Error {
+impl From<mwc_chain::Error> for Error {
+	fn from(error: mwc_chain::Error) -> Error {
 		Error::Internal(error.to_string())
 	}
 }

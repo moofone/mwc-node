@@ -18,14 +18,15 @@
 
 use std::path::{Path, PathBuf};
 
-use croaring::{Bitmap, Portable};
+use mwc_crates::croaring::{Bitmap, Portable};
 
-use crate::mwc_core::core::hash::Hashed;
-use crate::mwc_core::core::pmmr;
-use crate::mwc_core::core::BlockHeader;
 use crate::prune_list::PruneList;
 use crate::{read_bitmap, save_via_temp_file};
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::pmmr;
+use mwc_core::core::BlockHeader;
 
+use mwc_crates::log::debug;
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 

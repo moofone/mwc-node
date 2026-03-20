@@ -16,15 +16,15 @@
 //! Transaction pool implementation.
 //! Used for both the txpool and stempool layers in the pool.
 
-use self::core::core::hash::{Hash, Hashed};
-use self::core::core::id::{ShortId, ShortIdentifiable};
-use self::core::core::transaction;
-use self::core::core::{
+use crate::types::{BlockChain, PoolEntry, PoolError};
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::id::{ShortId, ShortIdentifiable};
+use mwc_core::core::transaction;
+use mwc_core::core::{
 	Block, BlockHeader, BlockSums, Committed, OutputIdentifier, Transaction, TxKernel, Weighting,
 };
-use crate::types::{BlockChain, PoolEntry, PoolError};
-use mwc_core as core;
-use mwc_util::secp::Secp256k1;
+use mwc_crates::log::{debug, error};
+use mwc_crates::secp::Secp256k1;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

@@ -15,16 +15,18 @@
 
 //! Storage of core types using LMDB.
 
+use mwc_crates::lmdb_zero;
+use mwc_crates::thiserror;
 use std::any::type_name;
 use std::fs;
 use std::sync::Arc;
 
-use lmdb_zero as lmdb;
-use lmdb_zero::traits::CreateCursor;
-use lmdb_zero::LmdbResultExt;
+use mwc_crates::lmdb_zero::traits::CreateCursor;
+use mwc_crates::lmdb_zero::LmdbResultExt;
 
-use crate::mwc_core::global;
-use crate::mwc_core::ser::{self, DeserializationMode, ProtocolVersion};
+use mwc_core::global;
+use mwc_core::ser::{self, DeserializationMode, ProtocolVersion};
+use mwc_crates::log::{debug, error, info, trace};
 use std::sync::RwLock;
 
 /// number of bytes to grow the database by when needed
@@ -44,7 +46,7 @@ pub enum Error {
 	NotFoundErr(String),
 	/// Wraps an error originating from LMDB
 	#[error("LMDB error, {0}")]
-	LmdbErr(lmdb::error::Error),
+	LmdbErr(lmdb_zero::error::Error),
 	/// Wraps a serialization error for Writeable or Readable
 	#[error("LMDB Serialization Error, {0}")]
 	SerErr(ser::Error),
@@ -62,8 +64,8 @@ pub enum Error {
 	IOError(String),
 }
 
-impl From<lmdb::error::Error> for Error {
-	fn from(e: lmdb::error::Error) -> Error {
+impl From<lmdb_zero::error::Error> for Error {
+	fn from(e: lmdb_zero::error::Error) -> Error {
 		Error::LmdbErr(e)
 	}
 }
@@ -91,8 +93,8 @@ const DEFAULT_DB_VERSION: ProtocolVersion = ProtocolVersion(3);
 /// LMDB-backed store facilitating data access and serialization. All writes
 /// are done through a Batch abstraction providing atomicity.
 pub struct Store {
-	env: Arc<lmdb::Environment>,
-	db: Arc<RwLock<Option<Arc<lmdb::Database<'static>>>>>,
+	env: Arc<lmdb_zero::Environment>,
+	db: Arc<RwLock<Option<Arc<lmdb_zero::Database<'static>>>>>,
 	name: String,
 	version: ProtocolVersion,
 	alloc_chunk_size: usize,
@@ -127,7 +129,7 @@ impl Store {
 			))
 		})?;
 
-		let mut env_builder = lmdb::EnvBuilder::new()?;
+		let mut env_builder = lmdb_zero::EnvBuilder::new()?;
 		env_builder.set_maxdbs(8)?;
 
 		if let Some(max_readers) = max_readers {
@@ -139,7 +141,7 @@ impl Store {
 			false => ALLOC_CHUNK_SIZE_DEFAULT_TEST,
 		};
 
-		let env = unsafe { env_builder.open(&full_path, lmdb::open::NOTLS, 0o600)? };
+		let env = unsafe { env_builder.open(&full_path, lmdb_zero::open::NOTLS, 0o600)? };
 
 		debug!("DB Mapsize for {} is {}", full_path, env.info()?.mapsize);
 		let res = Store {
@@ -153,10 +155,10 @@ impl Store {
 
 		{
 			let mut w = res.db.write().unwrap_or_else(|e| e.into_inner());
-			*w = Some(Arc::new(lmdb::Database::open(
+			*w = Some(Arc::new(lmdb_zero::Database::open(
 				res.env.clone(),
 				Some(&res.name),
-				&lmdb::DatabaseOptions::new(lmdb::db::CREATE),
+				&lmdb_zero::DatabaseOptions::new(lmdb_zero::db::CREATE),
 			)?));
 		}
 		Ok(res)
@@ -192,10 +194,10 @@ impl Store {
 	/// Opens the database environment
 	pub fn open(&self) -> Result<(), Error> {
 		let mut w = self.db.write().unwrap_or_else(|e| e.into_inner());
-		*w = Some(Arc::new(lmdb::Database::open(
+		*w = Some(Arc::new(lmdb_zero::Database::open(
 			self.env.clone(),
 			Some(&self.name),
-			&lmdb::DatabaseOptions::new(lmdb::db::CREATE),
+			&lmdb_zero::DatabaseOptions::new(lmdb_zero::db::CREATE),
 		)?));
 		Ok(())
 	}
@@ -254,10 +256,10 @@ impl Store {
 			self.env.set_mapsize(new_mapsize)?;
 		}
 
-		*w = Some(Arc::new(lmdb::Database::open(
+		*w = Some(Arc::new(lmdb_zero::Database::open(
 			self.env.clone(),
 			Some(&self.name),
-			&lmdb::DatabaseOptions::new(lmdb::db::CREATE),
+			&lmdb_zero::DatabaseOptions::new(lmdb_zero::db::CREATE),
 		)?));
 
 		info!(
@@ -272,8 +274,8 @@ impl Store {
 	pub fn get_with<F, T>(
 		&self,
 		key: &[u8],
-		access: &lmdb::ConstAccessor<'_>,
-		db: &lmdb::Database<'_>,
+		access: &lmdb_zero::ConstAccessor<'_>,
+		db: &lmdb_zero::Database<'_>,
 		deserialize: F,
 	) -> Result<Option<T>, Error>
 	where
@@ -297,7 +299,7 @@ impl Store {
 		let db = lock
 			.as_ref()
 			.ok_or_else(|| Error::NotFoundErr("chain db is None".to_string()))?;
-		let txn = lmdb::ReadTransaction::new(self.env.clone())?;
+		let txn = lmdb_zero::ReadTransaction::new(self.env.clone())?;
 		let access = txn.access();
 		let d = match deser_mode {
 			Some(d) => d,
@@ -315,10 +317,10 @@ impl Store {
 		let db = lock
 			.as_ref()
 			.ok_or_else(|| Error::NotFoundErr("chain db is None".to_string()))?;
-		let txn = lmdb::ReadTransaction::new(self.env.clone())?;
+		let txn = lmdb_zero::ReadTransaction::new(self.env.clone())?;
 		let access = txn.access();
 
-		let res: Option<&lmdb::Ignore> = access.get(db, key).to_opt()?;
+		let res: Option<&lmdb_zero::Ignore> = access.get(db, key).to_opt()?;
 		Ok(res.is_some())
 	}
 
@@ -331,7 +333,7 @@ impl Store {
 		let db = lock
 			.as_ref()
 			.ok_or_else(|| Error::NotFoundErr("chain db is None".to_string()))?;
-		let tx = Arc::new(lmdb::ReadTransaction::new(self.env.clone())?);
+		let tx = Arc::new(lmdb_zero::ReadTransaction::new(self.env.clone())?);
 		let cursor = Arc::new(tx.cursor(db.clone())?);
 		Ok(PrefixIterator::new(tx, cursor, prefix, deserialize))
 	}
@@ -342,7 +344,7 @@ impl Store {
 		if self.needs_resize()? {
 			self.do_resize()?;
 		}
-		let tx = lmdb::ReadTransaction::new(self.env.clone())?;
+		let tx = lmdb_zero::ReadTransaction::new(self.env.clone())?;
 		Ok(Batch {
 			store: self,
 			tx_w: None,
@@ -356,7 +358,7 @@ impl Store {
 		if self.needs_resize()? {
 			self.do_resize()?;
 		}
-		let tx = lmdb::WriteTransaction::new(self.env.clone())?;
+		let tx = lmdb_zero::WriteTransaction::new(self.env.clone())?;
 		Ok(Batch {
 			store: self,
 			tx_w: Some(tx),
@@ -368,8 +370,8 @@ impl Store {
 /// Batch to write multiple Writeables to db in an atomic manner.
 pub struct Batch<'a> {
 	store: &'a Store,
-	tx_w: Option<lmdb::WriteTransaction<'a>>,
-	tx_r: Option<lmdb::ReadTransaction<'a>>,
+	tx_w: Option<lmdb_zero::WriteTransaction<'a>>,
+	tx_r: Option<lmdb_zero::ReadTransaction<'a>>,
 }
 
 impl<'a> Batch<'a> {
@@ -380,7 +382,8 @@ impl<'a> Batch<'a> {
 			.as_ref()
 			.ok_or_else(|| Error::NotFoundErr("chain db is None".to_string()))?;
 		if let Some(tx) = &self.tx_w {
-			tx.access().put(db, key, value, lmdb::put::Flags::empty())?;
+			tx.access()
+				.put(db, key, value, lmdb_zero::put::Flags::empty())?;
 			Ok(())
 		} else {
 			return Err(Error::BatchTypeError(
@@ -546,8 +549,8 @@ pub struct PrefixIterator<F, T>
 where
 	F: Fn(&[u8], &[u8]) -> Result<T, Error>,
 {
-	tx: Arc<lmdb::ReadTransaction<'static>>,
-	cursor: Arc<lmdb::Cursor<'static, 'static>>,
+	tx: Arc<lmdb_zero::ReadTransaction<'static>>,
+	cursor: Arc<lmdb_zero::Cursor<'static, 'static>>,
 	seek: bool,
 	prefix: Vec<u8>,
 	deserialize: F,
@@ -607,8 +610,8 @@ where
 {
 	/// Initialize a new prefix iterator.
 	pub fn new(
-		tx: Arc<lmdb::ReadTransaction<'static>>,
-		cursor: Arc<lmdb::Cursor<'static, 'static>>,
+		tx: Arc<lmdb_zero::ReadTransaction<'static>>,
+		cursor: Arc<lmdb_zero::Cursor<'static, 'static>>,
 		prefix: &[u8],
 		deserialize: F,
 	) -> PrefixIterator<F, T> {

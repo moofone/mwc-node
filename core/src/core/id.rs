@@ -17,8 +17,10 @@
 
 use crate::core::hash::{DefaultHashable, Hash, Hashed};
 use crate::ser::{self, Readable, Reader, Writeable, Writer};
-use byteorder::{ByteOrder, LittleEndian};
-use siphasher::sip::SipHasher24;
+use mwc_crates::byteorder::{ByteOrder, LittleEndian};
+use mwc_crates::log::error;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::siphasher::sip::SipHasher24;
 use std::cmp::{min, Ordering};
 use util::ToHex;
 
@@ -69,6 +71,7 @@ impl<H: Hashed> ShortIdentifiable for H {
 
 /// Short id for identifying inputs/outputs/kernels
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct ShortId([u8; 6]);
 
 impl DefaultHashable for ShortId {}

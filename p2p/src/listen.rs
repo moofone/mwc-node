@@ -14,7 +14,9 @@
 
 use crate::tor::tcp_data_stream::TcpDataStream;
 use crate::{Error, PeerAddr, TorConfig};
-use mwc_util::tokio::net::TcpListener;
+use mwc_crates::log::{debug, info};
+use mwc_crates::tokio;
+use mwc_crates::tokio::net::TcpListener;
 use mwc_util::{run_global_async_block, StopState};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::Arc;
@@ -181,11 +183,7 @@ where
 		}
 
 		match run_global_async_block(async {
-			match mwc_util::tokio::time::timeout(
-				mwc_util::tokio::time::Duration::from_secs(1),
-				listener.accept(),
-			)
-			.await
+			match tokio::time::timeout(tokio::time::Duration::from_secs(1), listener.accept()).await
 			{
 				Ok(r) => r,
 				Err(_) => Err(io::Error::new(

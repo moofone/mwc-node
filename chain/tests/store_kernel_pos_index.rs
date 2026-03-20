@@ -13,21 +13,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain::linked_list::{ListIndex, ListWrapper, PruneableListIndex, RewindableListIndex};
-use crate::chain::store::{self, ChainStore};
-use crate::chain::types::CommitPos;
-use crate::core::global;
-use crate::util::secp::pedersen::Commitment;
-use mwc_chain as chain;
-use mwc_core as core;
+use mwc_chain::linked_list::{ListIndex, ListWrapper, PruneableListIndex, RewindableListIndex};
+use mwc_chain::store::{self, ChainStore};
+use mwc_chain::types::CommitPos;
+use mwc_core::global;
+use mwc_crates::secp::pedersen::Commitment;
 use mwc_store;
-use mwc_util as util;
 mod chain_test_helper;
 use self::chain_test_helper::clean_output_dir;
-use crate::mwc_store::Error;
+use mwc_store::Error;
 
 fn setup_test() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 }

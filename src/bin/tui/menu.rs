@@ -15,15 +15,15 @@
 
 //! Main Menu definition
 
-use cursive::align::HAlign;
-use cursive::direction::Orientation;
-use cursive::event::Key;
-use cursive::view::Nameable;
-use cursive::view::View;
-use cursive::views::{
+use mwc_crates::cursive::align::HAlign;
+use mwc_crates::cursive::direction::Orientation;
+use mwc_crates::cursive::event::Key;
+use mwc_crates::cursive::view::Nameable;
+use mwc_crates::cursive::view::View;
+use mwc_crates::cursive::views::{
 	LinearLayout, OnEventView, ResizedView, SelectView, StackView, TextView, ViewRef,
 };
-use cursive::Cursive;
+use mwc_crates::cursive::Cursive;
 
 use crate::tui::constants::{
 	MAIN_MENU, ROOT_STACK, SUBMENU_MINING_BUTTON, VIEW_BASIC_STATUS, VIEW_LOGS, VIEW_MINING,

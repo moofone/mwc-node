@@ -18,20 +18,21 @@
 //! resulting tx pool can be added to the current chain state to produce a
 //! valid chain state.
 
-use self::core::core::hash::{Hash, Hashed};
-use self::core::core::id::ShortId;
-use self::core::core::{
-	transaction, Block, BlockHeader, HeaderVersion, OutputIdentifier, Transaction, Weighting,
-};
-use self::core::global;
 use crate::pool::Pool;
 use crate::types::{BlockChain, PoolAdapter, PoolConfig, PoolEntry, PoolError, TxSource};
-use chrono::prelude::*;
-use lru::LruCache;
-use mwc_core as core;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::id::ShortId;
+use mwc_core::core::{
+	transaction, Block, BlockHeader, HeaderVersion, OutputIdentifier, Transaction, Weighting,
+};
+use mwc_core::global;
 use mwc_core::ser;
+use mwc_crates::chrono::prelude::*;
+use mwc_crates::log::Level;
+use mwc_crates::log::{debug, log_enabled};
+use mwc_crates::lru::LruCache;
+use mwc_crates::secp::Secp256k1;
 use mwc_keychain::base58;
-use mwc_util::secp::Secp256k1;
 use std::collections::VecDeque;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
@@ -359,7 +360,7 @@ where
 	/// Reconcile the transaction pool (both txpool and stempool) against the
 	/// provided block.
 	pub fn reconcile_block(&mut self, block: &Block, secp: &Secp256k1) -> Result<(), PoolError> {
-		if log_enabled!(log::Level::Debug) {
+		if log_enabled!(Level::Debug) {
 			debug!("reconcile_block Started for block {:?}", block);
 
 			debug!("---------------- BEFORE START --------------");
@@ -388,7 +389,7 @@ where
 			self.stempool.reconcile(txpool_tx, &block.header, secp)?;
 		}
 
-		if log_enabled!(log::Level::Debug) {
+		if log_enabled!(Level::Debug) {
 			debug!("---------------- AFTER START --------------");
 			let reorg_cache = self.reorg_cache.read().unwrap_or_else(|e| e.into_inner());
 

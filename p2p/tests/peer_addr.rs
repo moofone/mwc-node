@@ -16,9 +16,7 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-use mwc_p2p as p2p;
-
-use crate::p2p::types::PeerAddr;
+use mwc_p2p::types::PeerAddr;
 
 // Test the behavior of a hashmap of peers keyed by peer_addr.
 #[test]

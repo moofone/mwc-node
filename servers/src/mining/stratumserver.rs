@@ -15,15 +15,20 @@
 
 //! Mining Stratum Server
 
-use futures::channel::{mpsc, oneshot};
-use futures::pin_mut;
-use futures::{SinkExt, StreamExt, TryStreamExt};
-use mwc_util::tokio::io::AsyncWriteExt;
-use mwc_util::tokio::net::TcpListener;
-use mwc_util::tokio_util::codec::{Framed, LinesCodec};
+use mwc_crates::async_stream;
+use mwc_crates::futures;
+use mwc_crates::futures::channel::{mpsc, oneshot};
+use mwc_crates::futures::pin_mut;
+use mwc_crates::futures::{SinkExt, StreamExt, TryStreamExt};
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::serde_json;
+use mwc_crates::tokio;
+use mwc_crates::tokio::io::AsyncWriteExt;
+use mwc_crates::tokio::net::TcpListener;
+use mwc_crates::tokio_util::codec::{Framed, LinesCodec};
 
-use chrono::prelude::Utc;
-use serde_json::Value;
+use mwc_crates::chrono::prelude::Utc;
+use mwc_crates::serde_json::Value;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
@@ -32,22 +37,23 @@ use std::time::Duration;
 use std::{cmp, thread};
 
 use super::stratum_data::WorkersList;
-use crate::chain::{self, SyncState};
 use crate::common::stats::StratumStats;
 use crate::common::types::StratumServerConfig;
-use crate::core::core::hash::Hashed;
-use crate::core::core::Block;
-use crate::core::global;
-use crate::core::stratum::connections;
-use crate::core::{pow, ser};
-use crate::keychain;
 use crate::mining::mine_block;
-use crate::util;
-use crate::util::ToHex;
 use crate::ServerTxPool;
 use mwc_api::client::HttpClient;
+use mwc_chain::{self, SyncState};
 use mwc_core::core::hash::Hash;
-use mwc_util::tokio::sync::Mutex;
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::Block;
+use mwc_core::global;
+use mwc_core::stratum::connections;
+use mwc_core::{pow, ser};
+use mwc_crates::log::{debug, error, info, warn};
+use mwc_crates::tokio::sync::Mutex;
+use mwc_keychain;
+use mwc_util;
+use mwc_util::ToHex;
 use mwc_util::{global_runtime, run_global_async_block, StopState};
 use std::cmp::min;
 // ----------------------------------------
@@ -57,6 +63,7 @@ use std::cmp::min;
 /// Represents a compliant JSON RPC 2.0 id.
 /// Valid id: Integer, String.
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[serde(crate = "serde")]
 #[serde(untagged)]
 enum JsonId {
 	IntId(u32),
@@ -64,6 +71,7 @@ enum JsonId {
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[serde(crate = "serde")]
 struct RpcRequest {
 	id: JsonId,
 	jsonrpc: String,
@@ -72,6 +80,7 @@ struct RpcRequest {
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[serde(crate = "serde")]
 struct RpcResponse {
 	id: JsonId,
 	jsonrpc: String,
@@ -81,6 +90,7 @@ struct RpcResponse {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
+#[serde(crate = "serde")]
 struct RpcError {
 	code: i32,
 	message: String,
@@ -148,6 +158,7 @@ where
 }
 
 #[derive(Serialize, Deserialize, Debug)]
+#[serde(crate = "serde")]
 struct LoginParams {
 	login: String,
 	pass: String,
@@ -155,6 +166,7 @@ struct LoginParams {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
+#[serde(crate = "serde")]
 struct SubmitParams {
 	height: u64,
 	job_id: u64,
@@ -164,6 +176,7 @@ struct SubmitParams {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
+#[serde(crate = "serde")]
 pub struct JobTemplate {
 	height: u64,
 	job_id: u64,
@@ -172,6 +185,7 @@ pub struct JobTemplate {
 }
 
 #[derive(Serialize, Deserialize, Debug)]
+#[serde(crate = "serde")]
 pub struct WorkerStatus {
 	id: String,
 	height: u64,
@@ -187,7 +201,7 @@ struct State {
 	// iteration, we keep the returned derivation to provide it back when
 	// nothing has changed. We only want to create a key_id for each new block,
 	// and reuse it when we rebuild the current block to add new tx.
-	current_key_id: Option<keychain::Identifier>,
+	current_key_id: Option<mwc_keychain::Identifier>,
 	current_difficulty: u64,       // scaled
 	minimum_share_difficulty: u64, // unscaled
 }
@@ -209,7 +223,7 @@ struct Handler {
 	workers: Arc<WorkersList>,
 	sync_state: Arc<SyncState>,
 	stop_state: Arc<StopState>,
-	chain: Arc<chain::Chain>,
+	chain: Arc<mwc_chain::Chain>,
 	current_state: Arc<RwLock<State>>,
 	ip_pool: Arc<connections::StratumIpPool>,
 	worker_connections: Arc<AtomicI32>,
@@ -395,7 +409,7 @@ impl Handler {
 				RpcError::internal_error(&format!("Unable write into buffer, {}", e))
 			})?;
 		}
-		let pre_pow = util::to_hex(&header_buf);
+		let pre_pow = mwc_util::to_hex(&header_buf);
 		let job_template = JobTemplate {
 			height: bh.height,
 			job_id: job_id as u64,
@@ -494,7 +508,9 @@ impl Handler {
 		// If the difficulty is high enough, submit it (which also validates it)
 		if scaled_share_difficulty >= current_difficulty {
 			// This is a full solution, submit it to the network
-			let res = self.chain.process_block(b.clone(), chain::Options::MINE);
+			let res = self
+				.chain
+				.process_block(b.clone(), mwc_chain::Options::MINE);
 			if let Err(e) = res {
 				// Return error status
 				error!(
@@ -850,7 +866,7 @@ fn accept_connections(stop_state: Arc<StopState>, listen_addr: SocketAddr, handl
 					break;
 				}
 
-				match mwc_util::tokio::time::timeout(Duration::from_secs(1), listener.accept()).await {
+				match tokio::time::timeout(Duration::from_secs(1), listener.accept()).await {
 					Ok(Ok((socket, _))) => yield socket,
 					Ok(Err(e)) => {
                         error!("accept error = {:?}", e);
@@ -925,7 +941,7 @@ fn accept_connections(stop_state: Arc<StopState>, listen_addr: SocketAddr, handl
 
                     let read = async move {
 						loop {
-							let next = mwc_util::tokio::time::timeout(
+							let next = tokio::time::timeout(
 								Duration::from_secs(300), // waiting any response from worker for 5 minutes. Should be enough
 								reader.try_next(),
 							)
@@ -972,7 +988,7 @@ fn accept_connections(stop_state: Arc<StopState>, listen_addr: SocketAddr, handl
 						while let Some(line) = rx.next().await {
 							// No need to add line separator for the client, because
 							// Frames with LinesCodec does that.
-							mwc_util::tokio::time::timeout(
+							tokio::time::timeout(
 								Duration::from_secs(10),
 								writer2.lock().await.send(line),
 							)
@@ -1013,7 +1029,7 @@ fn accept_connections(stop_state: Arc<StopState>, listen_addr: SocketAddr, handl
 pub struct StratumServer {
 	id: String,
 	config: StratumServerConfig,
-	chain: Arc<chain::Chain>,
+	chain: Arc<mwc_chain::Chain>,
 	pub tx_pool: ServerTxPool,
 	sync_state: Arc<SyncState>,
 	stop_state: Arc<StopState>,
@@ -1026,7 +1042,7 @@ impl StratumServer {
 	/// Creates a new Stratum Server.
 	pub fn new(
 		config: StratumServerConfig,
-		chain: Arc<chain::Chain>,
+		chain: Arc<mwc_chain::Chain>,
 		tx_pool: ServerTxPool,
 		stratum_stats: Arc<StratumStats>,
 		ip_pool: Arc<connections::StratumIpPool>,

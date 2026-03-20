@@ -15,9 +15,10 @@
 // Context ids management. Add Context clean up calls here
 
 use crate::Error;
-use lazy_static::lazy_static;
 use mwc_core::global;
 use mwc_core::global::ChainTypes;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::log::info;
 use mwc_p2p::tor::arti;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::RwLock;

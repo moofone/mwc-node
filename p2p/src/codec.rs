@@ -21,17 +21,15 @@
 //! forces us to go through some additional gymnastic to loop over the async
 //! stream and make sure we get the right number of bytes out.
 
+use crate::msg::HeadersData;
 use crate::msg::{Message, MsgHeader, MsgHeaderWrapper, Type};
-use crate::mwc_core::global::header_size_bytes;
-use crate::mwc_core::ser::{BufReader, ProtocolVersion, Readable};
 use crate::tor::tcp_data_stream::TcpDataReadHalfStream;
 use crate::types::Error;
-use crate::{
-	msg::HeadersData,
-	mwc_core::core::block::{BlockHeader, UntrustedBlockHeader},
-};
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use mwc_core::core::block::{BlockHeader, UntrustedBlockHeader};
+use mwc_core::global::header_size_bytes;
 use mwc_core::ser::Reader;
+use mwc_core::ser::{BufReader, ProtocolVersion, Readable};
+use mwc_crates::bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::cmp::min;
 use std::io::Read;
 use std::mem;

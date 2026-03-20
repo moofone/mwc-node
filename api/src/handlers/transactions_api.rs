@@ -14,14 +14,12 @@
 // limitations under the License.
 
 use super::utils::w;
-use crate::chain;
 use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::types::*;
-use crate::util;
-use crate::util::secp::pedersen::Commitment;
 use crate::web::*;
-use hyper::{Body, Request, StatusCode};
+use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::secp::pedersen::Commitment;
 use std::sync::Weak;
 
 // Sum tree handler. Retrieve the roots:
@@ -41,7 +39,7 @@ use std::sync::Weak;
 // GET /v1/txhashset/merkleproof?n=1
 
 pub struct TxHashSetHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl TxHashSetHandler {
@@ -129,7 +127,7 @@ impl TxHashSetHandler {
 	// return a dummy output with merkle proof for position filled out
 	// (to avoid having to create a new type to pass around)
 	fn get_merkle_proof_for_output(&self, id: &str) -> Result<OutputPrintable, Error> {
-		let c = util::from_hex(id)
+		let c = mwc_util::from_hex(id)
 			.map_err(|e| Error::Argument(format!("Not a valid commitment: {}, {}", id, e)))?;
 		let commit = Commitment::from_vec(c);
 		let chain = w(&self.chain)?;
@@ -139,12 +137,13 @@ impl TxHashSetHandler {
 				id, e
 			))
 		})?;
-		let merkle_proof = chain::Chain::get_merkle_proof_for_pos(&chain, commit).map_err(|e| {
-			Error::NotFound(format!(
-				"Unable to get a merkle proof for commit {}, {}",
-				id, e
-			))
-		})?;
+		let merkle_proof =
+			mwc_chain::Chain::get_merkle_proof_for_pos(&chain, commit).map_err(|e| {
+				Error::NotFound(format!(
+					"Unable to get a merkle proof for commit {}, {}",
+					id, e
+				))
+			})?;
 		Ok(OutputPrintable {
 			output_type: OutputType::Coinbase,
 			commit: Commitment::from_vec(vec![]),

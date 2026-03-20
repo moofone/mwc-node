@@ -14,12 +14,11 @@
 // limitations under the License.
 
 use super::utils::w;
-use crate::chain;
 use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::types::Version;
 use crate::web::*;
-use hyper::{Body, Request};
+use mwc_crates::hyper::{Body, Request};
 use std::sync::Weak;
 
 const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -27,7 +26,7 @@ const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Version handler. Get running node API version
 /// GET /v1/version
 pub struct VersionHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl VersionHandler {

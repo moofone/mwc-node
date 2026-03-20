@@ -15,19 +15,15 @@
 
 mod chain_test_helper;
 
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_util as util;
 use std::collections::VecDeque;
 
 use self::chain_test_helper::{clean_output_dir, genesis_block, init_chain};
-use crate::chain::{Chain, Options};
-use crate::core::core::{Block, KernelFeatures, NRDRelativeHeight, Transaction};
-use crate::core::libtx::{build, reward, ProofBuilder};
-use crate::core::{consensus, global, pow};
-use crate::keychain::{ExtKeychain, ExtKeychainPath, Identifier, Keychain};
-use chrono::Duration;
+use mwc_chain::{Chain, Options};
+use mwc_core::core::{Block, KernelFeatures, NRDRelativeHeight, Transaction};
+use mwc_core::libtx::{build, reward, ProofBuilder};
+use mwc_core::{consensus, global, pow};
+use mwc_crates::chrono::Duration;
+use mwc_keychain::{ExtKeychain, ExtKeychainPath, Identifier, Keychain};
 
 fn build_block<K>(chain: &Chain, keychain: &K, key_id: &Identifier, txs: Vec<Transaction>) -> Block
 where
@@ -84,7 +80,7 @@ fn mine_block_with_nrd_kernel_and_nrd_feature_enabled() {
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(true);
 
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	let chain_dir = ".mwc.nrd_kernel";
 	clean_output_dir(chain_dir);
@@ -131,7 +127,7 @@ fn mine_invalid_block_with_nrd_kernel_and_nrd_feature_enabled_before_hf() {
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(true);
 
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	let chain_dir = ".mwc.invalid_nrd_kernel";
 	clean_output_dir(chain_dir);

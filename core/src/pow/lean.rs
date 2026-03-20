@@ -13,7 +13,7 @@
 
 //! Lean miner for Cuckatoo Cycle
 
-use croaring::Bitmap;
+use mwc_crates::croaring::Bitmap;
 
 use crate::pow::common::CuckooParams;
 use crate::pow::cuckatoo::CuckatooContext;

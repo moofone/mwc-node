@@ -15,14 +15,15 @@
 
 //! Lightweight readonly view into output MMR for convenience.
 
-use crate::core::core::hash::{Hash, Hashed};
-use crate::core::core::pmmr::{self, ReadablePMMR, ReadonlyPMMR};
-use crate::core::core::{Block, BlockHeader, Inputs, Output, OutputIdentifier, Transaction};
-use crate::core::global;
 use crate::error::Error;
 use crate::store::Batch;
 use crate::types::CommitPos;
-use crate::util::secp::pedersen::{Commitment, RangeProof};
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::pmmr::{self, ReadablePMMR, ReadonlyPMMR};
+use mwc_core::core::{Block, BlockHeader, Inputs, Output, OutputIdentifier, Transaction};
+use mwc_core::global;
+use mwc_crates::log::error;
+use mwc_crates::secp::pedersen::{Commitment, RangeProof};
 use mwc_store::pmmr::PMMRBackend;
 
 /// Readonly view of the UTXO set (based on output MMR).

@@ -16,6 +16,8 @@
 //! Cuckatoo specific errors
 
 /// Cuckatoo solver or validation error
+use mwc_crates::thiserror;
+
 #[derive(Debug, thiserror::Error)]
 /// Libwallet error types
 pub enum Error {

@@ -12,10 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use mwc_crates::tokio;
+use mwc_crates::tokio::runtime::{Handle, Runtime};
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
 use std::thread;
-use tokio::runtime::{Handle, Runtime};
 
 static GLOBAL_ASYNC_RUNTIME: OnceLock<Arc<Runtime>> = OnceLock::new();
 

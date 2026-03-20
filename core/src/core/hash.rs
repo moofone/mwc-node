@@ -19,8 +19,10 @@
 //!
 
 use crate::ser::{self, Error, PMMRable, ProtocolVersion, Readable, Reader, Writeable, Writer};
-use blake2::blake2b::Blake2b;
-use byteorder::{BigEndian, ByteOrder};
+use mwc_crates::blake2_rfc::blake2b::Blake2b;
+use mwc_crates::byteorder::{BigEndian, ByteOrder};
+use mwc_crates::secp;
+use mwc_crates::serde::{self, Deserialize, Serialize};
 use std::io::ErrorKind;
 use std::{cmp::min, convert::AsRef, fmt, ops};
 use util::ToHex;
@@ -31,6 +33,7 @@ pub const ZERO_HASH: Hash = Hash([0; 32]);
 /// A hash to uniquely (or close enough) identify one of the main blockchain
 /// constructs. Used pervasively for blocks, transactions and outputs.
 #[derive(Copy, Clone, PartialEq, PartialOrd, Eq, Ord, Hash, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct Hash([u8; 32]);
 
 impl DefaultHashable for Hash {}
@@ -236,7 +239,7 @@ impl<D: DefaultHashable, E: DefaultHashable> DefaultHashable for (D, E) {}
 impl<D: DefaultHashable, E: DefaultHashable, F: DefaultHashable> DefaultHashable for (D, E, F) {}
 
 /// Implement Hashed trait for external types here
-impl DefaultHashable for util::secp::pedersen::RangeProof {}
+impl DefaultHashable for secp::pedersen::RangeProof {}
 impl DefaultHashable for Vec<u8> {}
 impl DefaultHashable for u8 {}
 impl DefaultHashable for u64 {}

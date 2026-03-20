@@ -36,6 +36,7 @@ use crate::core::{Input, KernelFeatures, Output, OutputFeatures, Transaction, Tx
 use crate::libtx::proof::{self, ProofBuild};
 use crate::libtx::{aggsig, Error};
 use keychain::{BlindSum, BlindingFactor, Identifier, Keychain, SwitchCommitmentType};
+use mwc_crates::log::debug;
 
 /// Context information available to transaction combinators.
 pub struct Context<'a, K, B>

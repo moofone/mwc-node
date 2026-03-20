@@ -12,10 +12,10 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+use mwc_crates::walkdir::WalkDir;
 use std::fs;
 use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
 
 /// Delete a directory or file
 pub fn delete(path_buf: PathBuf) -> io::Result<()> {

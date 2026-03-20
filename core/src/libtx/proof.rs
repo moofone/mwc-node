@@ -16,14 +16,15 @@
 //! Rangeproof library functions
 
 use crate::libtx::error::Error;
-use blake2::blake2b::blake2b;
 use keychain::extkey_bip32::BIP32MwcHasher;
 use keychain::{Identifier, Keychain, SwitchCommitmentType, ViewKey};
+use mwc_crates::blake2_rfc::blake2b::blake2b;
+use mwc_crates::secp;
+use mwc_crates::secp::key::SecretKey;
+use mwc_crates::secp::pedersen::{Commitment, ProofMessage, RangeProof};
+use mwc_crates::secp::Secp256k1;
+use mwc_crates::zeroize::Zeroize;
 use std::convert::TryFrom;
-use util::secp::key::SecretKey;
-use util::secp::pedersen::{Commitment, ProofMessage, RangeProof};
-use util::secp::{self, Secp256k1};
-use zeroize::Zeroize;
 
 /// Create a bulletproof
 pub fn create<K, B>(
@@ -457,7 +458,7 @@ mod tests {
 	use super::*;
 	use keychain::ChildNumber;
 	use keychain::ExtKeychain;
-	use rand::{thread_rng, Rng};
+	use mwc_crates::rand::{thread_rng, Rng};
 
 	#[test]
 	fn legacy_builder() {

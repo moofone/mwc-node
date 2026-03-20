@@ -12,20 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_p2p as p2p;
-
 use mwc_core::global::{set_local_chain_type, ChainTypes};
+use mwc_crates::tempfile::TempDir;
 use mwc_p2p::PeerAddr;
-use tempfile::TempDir;
 
-fn make_peer(addr: &str) -> p2p::PeerData {
-	p2p::PeerData {
-		addr: p2p::types::PeerAddr::from_str(addr),
-		capabilities: p2p::types::Capabilities::UNKNOWN,
+fn make_peer(addr: &str) -> mwc_p2p::PeerData {
+	mwc_p2p::PeerData {
+		addr: PeerAddr::from_str(addr),
+		capabilities: mwc_p2p::types::Capabilities::UNKNOWN,
 		user_agent: "ok".to_string(),
-		flags: p2p::State::Healthy,
+		flags: mwc_p2p::State::Healthy,
 		last_banned: 0,
-		ban_reason: p2p::types::ReasonForBan::None,
+		ban_reason: mwc_p2p::types::ReasonForBan::None,
 		last_connected: 0,
 	}
 }
@@ -38,7 +36,7 @@ fn test_peers_iter_drops_corrupt_records() {
 	let root = dir.path().to_str().unwrap();
 	let context_id = 1;
 
-	let store = p2p::store::PeerStore::new(context_id, root).unwrap();
+	let store = mwc_p2p::store::PeerStore::new(context_id, root).unwrap();
 
 	let good = make_peer("127.0.0.1:3414");
 	let corrupted1 =
@@ -53,7 +51,7 @@ fn test_peers_iter_drops_corrupt_records() {
 	}
 	store.save_peer(&corrupted2).unwrap();
 
-	let peers: Vec<p2p::PeerData> = store.peers_iter().unwrap().collect();
+	let peers: Vec<mwc_p2p::PeerData> = store.peers_iter().unwrap().collect();
 	assert_eq!(peers.len(), 200 - 3 + 1);
 	assert_eq!(peers[0].addr, good.addr);
 

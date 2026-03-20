@@ -15,7 +15,6 @@
 
 use mwc_core::genesis;
 use mwc_core::global;
-use mwc_util as util;
 
 use self::chain_test_helper::{clean_output_dir, init_chain, mine_chain};
 
@@ -23,7 +22,7 @@ mod chain_test_helper;
 
 #[test]
 fn data_files() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	global::set_local_nrd_enabled(false);
 
 	let chain_dir = ".mwc_df";

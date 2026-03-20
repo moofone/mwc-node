@@ -17,7 +17,7 @@ extern "C" {
  *  Free process_mwc_node_request response string
  */
 void
-free_node_lib_string (
+free_lib_string (
     char * s);
 
 /** \brief

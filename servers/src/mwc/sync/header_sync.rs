@@ -12,33 +12,35 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain::{self, SyncState, SyncStatus};
 use crate::common::types::Error;
-use crate::core::core::hash::Hash;
-use crate::core::pow::Difficulty;
 use crate::mwc::sync::header_hashes_sync::HeadersHashSync;
 use crate::mwc::sync::sync_peers::SyncPeers;
 use crate::mwc::sync::sync_utils;
 use crate::mwc::sync::sync_utils::{
 	CachedResponse, RequestTracker, SyncRequestResponses, SyncResponse,
 };
-use crate::p2p::{self, Capabilities, Peer};
-use chrono::prelude::{DateTime, Utc};
-use chrono::Duration;
 use mwc_chain::pibd_params::PibdParams;
 use mwc_chain::txhashset::{HeaderHashesDesegmenter, HeadersRecieveCache};
+use mwc_chain::{self, SyncState, SyncStatus};
 use mwc_chain::{pibd_params, pipe};
+use mwc_core::core::hash::Hash;
 use mwc_core::core::hash::Hashed;
 use mwc_core::core::BlockHeader;
+use mwc_core::pow::Difficulty;
+use mwc_crates::chrono::prelude::{DateTime, Utc};
+use mwc_crates::chrono::Duration;
+use mwc_crates::log::{debug, error, info};
+use mwc_crates::rand;
+use mwc_crates::rand::seq::IteratorRandom;
+use mwc_crates::rand::seq::SliceRandom;
 use mwc_p2p::PeerAddr;
-use rand::seq::IteratorRandom;
-use rand::seq::SliceRandom;
+use mwc_p2p::{self, Capabilities, Peer};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::RwLock;
 
 pub struct HeaderSync {
-	chain: Arc<chain::Chain>,
+	chain: Arc<mwc_chain::Chain>,
 	received_cache: RwLock<Option<HeadersRecieveCache>>,
 	// requested_heights is expected to be at response height, the next tothe requested
 	request_tracker: RequestTracker<Hash>, // Vec<Hash> - locator data for headers request
@@ -52,7 +54,7 @@ pub struct HeaderSync {
 }
 
 impl HeaderSync {
-	pub fn new(chain: Arc<chain::Chain>) -> HeaderSync {
+	pub fn new(chain: Arc<mwc_chain::Chain>) -> HeaderSync {
 		HeaderSync {
 			pibd_params: chain.get_pibd_params().clone(),
 			chain: chain.clone(),
@@ -73,7 +75,7 @@ impl HeaderSync {
 
 	pub fn request(
 		&self,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<mwc_p2p::Peers>,
 		sync_state: &SyncState,
 		sync_peers: &SyncPeers,
 		header_hashes: &HeadersHashSync,
@@ -344,7 +346,7 @@ impl HeaderSync {
 		remaining: u64,
 		sync_peers: &SyncPeers,
 		header_hashes: Option<&HeaderHashesDesegmenter>,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<mwc_p2p::Peers>,
 	) -> Result<(), mwc_chain::Error> {
 		debug_assert!(!bhs.is_empty());
 
@@ -538,7 +540,7 @@ impl HeaderSync {
 
 		match self
 			.chain
-			.sync_block_headers(&bhs, sync_head, chain::Options::SYNC)
+			.sync_block_headers(&bhs, sync_head, mwc_chain::Options::SYNC)
 		{
 			Ok(sync_head) => {
 				if let Some(sync_head) = sync_head {
@@ -576,7 +578,7 @@ impl HeaderSync {
 		Ok(())
 	}
 
-	fn choose_sync_peer(peers: &Arc<p2p::Peers>) -> Option<Arc<Peer>> {
+	fn choose_sync_peer(peers: &Arc<mwc_p2p::Peers>) -> Option<Arc<Peer>> {
 		let peers_iter = || {
 			peers
 				.iter()
@@ -596,16 +598,20 @@ impl HeaderSync {
 	}
 
 	/// Request some block headers from a peer to advance us.
-	fn request_headers(&self, sync_head: chain::Tip, peer: Arc<Peer>) -> Result<(), chain::Error> {
+	fn request_headers(
+		&self,
+		sync_head: mwc_chain::Tip,
+		peer: Arc<Peer>,
+	) -> Result<(), mwc_chain::Error> {
 		let locator = self
 			.get_locator(sync_head)
-			.map_err(|e| chain::Error::Other(format!("{}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("{}", e)))?;
 		debug!(
 			"sync: request_headers: asking {} for headers at {}",
 			peer.info.addr, sync_head.height
 		);
 		peer.send_header_request(locator)
-			.map_err(|e| chain::Error::Other(format!("{}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("{}", e)))?;
 		Ok(())
 	}
 
@@ -614,20 +620,20 @@ impl HeaderSync {
 		header_hash: Hash,
 		height: u64,
 		peer: Arc<Peer>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		debug!(
 			"sync: request_headers: asking {} for headers at hash {}, height {}",
 			peer.info.addr, header_hash, height
 		);
 		peer.send_header_request(vec![header_hash])
-			.map_err(|e| chain::Error::Other(format!("{}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("{}", e)))?;
 		Ok(())
 	}
 
 	/// We build a locator based on sync_head.
 	/// Even if sync_head is significantly out of date we will "reset" it once we
 	/// start getting headers back from a peer.
-	fn get_locator(&self, sync_head: chain::Tip) -> Result<Vec<Hash>, Error> {
+	fn get_locator(&self, sync_head: mwc_chain::Tip) -> Result<Vec<Hash>, Error> {
 		let heights = get_locator_heights(sync_head.height);
 		let locator = self.chain.get_locator_hashes(sync_head, &heights)?;
 		Ok(locator)
@@ -656,7 +662,7 @@ impl HeaderSync {
 		sync_peers: &SyncPeers,
 		excluded_requests: u32,
 		excluded_peers: u32,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		if let Ok(_) = self.send_requests_lock.try_write() {
 			let latency_ms = self
 				.request_tracker
@@ -676,7 +682,7 @@ impl HeaderSync {
 					.received_cache
 					.read()
 					.unwrap_or_else(|e| e.into_inner());
-				let received_cache = received_cache.as_ref().ok_or(chain::Error::Other(
+				let received_cache = received_cache.as_ref().ok_or(mwc_chain::Error::Other(
 					"Internal error. Received_cache is not initialized.".into(),
 				))?;
 
@@ -834,7 +840,7 @@ pub fn get_locator_heights(height: u64) -> Vec<u64> {
 	let mut heights = vec![];
 	while current > 0 {
 		heights.push(current);
-		if heights.len() >= (p2p::MAX_LOCATORS as usize) - 1 {
+		if heights.len() >= (mwc_p2p::MAX_LOCATORS as usize) - 1 {
 			break;
 		}
 		let next = 2u64.pow(heights.len() as u32);

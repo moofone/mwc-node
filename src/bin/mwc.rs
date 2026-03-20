@@ -15,23 +15,11 @@
 
 //! Main for building the binary of a Mwc peer-to-peer node.
 
-#[macro_use]
-extern crate clap;
+use mwc_config::config::SERVER_CONFIG_FILE_NAME;
+use mwc_core::global;
 
-#[macro_use]
-extern crate log;
-use crate::config::config::SERVER_CONFIG_FILE_NAME;
-use crate::core::global;
-
-use mwc_api as api;
-use mwc_chain as chain;
-use mwc_config as config;
-use mwc_core as core;
-use mwc_p2p as p2p;
-use mwc_servers as servers;
-use mwc_util as util;
-
-use clap::App;
+use mwc_crates::clap::{App, YamlLoader};
+use mwc_crates::log::{debug, error, info, warn};
 
 mod cmd;
 pub mod tui;
@@ -70,8 +58,8 @@ fn main() {
 }
 
 fn real_main() -> i32 {
-	let yml = load_yaml!("mwc.yml");
-	let args = App::from_yaml(yml)
+	let yml = YamlLoader::load_from_str(include_str!("mwc.yml")).unwrap();
+	let args = App::from_yaml(&yml[0])
 		.version(built_info::PKG_VERSION)
 		.get_matches();
 
@@ -97,17 +85,17 @@ fn real_main() -> i32 {
 		// When the subscommand is 'server' take into account the 'config_file' flag
 		("server", Some(server_args)) => {
 			if let Some(_path) = server_args.value_of("config_file") {
-				config::GlobalConfig::new(_path).unwrap_or_else(|e| {
+				mwc_config::GlobalConfig::new(_path).unwrap_or_else(|e| {
 					panic!("Error loading server configuration: {}", e);
 				})
 			} else {
-				config::initial_setup_server(&chain_type).unwrap_or_else(|e| {
+				mwc_config::initial_setup_server(&chain_type).unwrap_or_else(|e| {
 					panic!("Error loading server configuration: {}", e);
 				})
 			}
 		}
 		// Otherwise load up the node config as usual
-		_ => config::initial_setup_server(&chain_type).unwrap_or_else(|e| {
+		_ => mwc_config::initial_setup_server(&chain_type).unwrap_or_else(|e| {
 			panic!("Error loading server configuration: {}", e);
 		}),
 	};

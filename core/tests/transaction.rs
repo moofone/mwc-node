@@ -17,16 +17,16 @@
 
 pub mod common;
 use crate::common::tx1i10_v2_compatible;
-use crate::core::core::transaction::{self, Error};
-use crate::core::core::{
+use keychain::{ExtKeychain, Keychain};
+use mwc_core::core::transaction::{self, Error};
+use mwc_core::core::{
 	FeeFields, KernelFeatures, Output, OutputFeatures, Transaction, TxKernel, Weighting,
 };
-use crate::core::global;
-use crate::core::libtx::proof::{self, ProofBuilder};
-use crate::core::libtx::{build, tx_fee};
-use crate::core::{consensus, ser};
-use keychain::{ExtKeychain, Keychain};
-use mwc_core as core;
+use mwc_core::global;
+use mwc_core::libtx::proof::{self, ProofBuilder};
+use mwc_core::libtx::{build, tx_fee};
+use mwc_core::{consensus, ser};
+use mwc_crates::serde_json;
 
 // We use json serialization between wallet->node when pushing transactions to the network.
 // This test ensures we exercise this serialization/deserialization code.

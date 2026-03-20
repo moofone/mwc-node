@@ -15,23 +15,22 @@
 
 mod common;
 use crate::common::{new_block, tx1i2o, tx2i1o, txspend1i1o};
-use crate::core::consensus::{self, BLOCK_OUTPUT_WEIGHT};
-use crate::core::core::block::{Block, BlockHeader, Error, HeaderVersion, UntrustedBlockHeader};
-use crate::core::core::hash::Hashed;
-use crate::core::core::id::ShortIdentifiable;
-use crate::core::core::transaction::{
+use keychain::{BlindingFactor, ExtKeychain, Keychain};
+use mwc_core::consensus::{self, BLOCK_OUTPUT_WEIGHT};
+use mwc_core::core::block::{Block, BlockHeader, Error, HeaderVersion, UntrustedBlockHeader};
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::id::ShortIdentifiable;
+use mwc_core::core::transaction::{
 	self, FeeFields, KernelFeatures, NRDRelativeHeight, Output, OutputFeatures, OutputIdentifier,
 	Transaction,
 };
-use crate::core::core::{Committed, CompactBlock};
-use crate::core::libtx::build::{self, input, output};
-use crate::core::libtx::ProofBuilder;
-use crate::core::{global, pow, ser};
-use chrono::Duration;
-use keychain::{BlindingFactor, ExtKeychain, Keychain};
-use mwc_core as core;
-use util::secp::{ContextFlag, Secp256k1};
-use util::{secp, ToHex};
+use mwc_core::core::{Committed, CompactBlock};
+use mwc_core::libtx::build::{self, input, output};
+use mwc_core::libtx::ProofBuilder;
+use mwc_core::{global, pow, ser};
+use mwc_crates::chrono::Duration;
+use mwc_crates::secp::{ContextFlag, Error as SecpError, Secp256k1};
+use util::ToHex;
 
 // Setup test with AutomatedTesting chain_type;
 fn test_setup() {
@@ -83,7 +82,7 @@ fn very_empty_block() {
 	let secp = Secp256k1::with_caps(ContextFlag::Commit);
 	assert_eq!(
 		b.verify_coinbase(0, &secp),
-		Err(Error::Secp(secp::Error::IncorrectCommitSum))
+		Err(Error::Secp(SecpError::IncorrectCommitSum))
 	);
 }
 
@@ -388,7 +387,7 @@ fn remove_coinbase_kernel_flag() {
 	// Flipping the coinbase flag results in kernels not summing correctly.
 	assert_eq!(
 		b.verify_coinbase(0, keychain.secp()),
-		Err(Error::Secp(secp::Error::IncorrectCommitSum))
+		Err(Error::Secp(SecpError::IncorrectCommitSum))
 	);
 
 	// Also results in the block no longer validating correctly
@@ -801,7 +800,7 @@ fn same_amount_outputs_copy_range_proof() {
 	// block should have been automatically compacted (including reward
 	// output) and should still be valid
 	match b.validate(0, &BlindingFactor::zero(), keychain.secp()) {
-		Err(Error::Transaction(transaction::Error::Secp(secp::Error::InvalidRangeProof))) => {}
+		Err(Error::Transaction(transaction::Error::Secp(SecpError::InvalidRangeProof))) => {}
 		_ => panic!("Bad range proof should be invalid"),
 	}
 }
@@ -853,7 +852,7 @@ fn wrong_amount_range_proof() {
 	// block should have been automatically compacted (including reward
 	// output) and should still be valid
 	match b.validate(0, &BlindingFactor::zero(), keychain.secp()) {
-		Err(Error::Transaction(transaction::Error::Secp(secp::Error::InvalidRangeProof))) => {}
+		Err(Error::Transaction(transaction::Error::Secp(SecpError::InvalidRangeProof))) => {}
 		_ => panic!("Bad range proof should be invalid"),
 	}
 }

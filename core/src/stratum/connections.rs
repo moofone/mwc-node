@@ -14,7 +14,9 @@
 
 //! Some tools to easy stratum server attacks
 
-use chrono::Utc;
+use mwc_crates::chrono::Utc;
+use mwc_crates::log::debug;
+use mwc_crates::serde::{self, Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
@@ -388,6 +390,7 @@ impl StratumIpPool {
 
 /// Printable representation of stratum IP address
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct StratumIpPrintable {
 	/// ip address
 	pub ip: String,

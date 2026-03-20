@@ -18,29 +18,30 @@
 //! configurable with either no peers, a user-defined list or a preset
 //! list of DNS records (the default).
 
-use crate::core::global;
-use crate::core::global::{FLOONET_DNS_SEEDS, MAINNET_DNS_SEEDS};
-use crate::core::pow::Difficulty;
-use crate::p2p;
-#[cfg(feature = "libp2p")]
-use crate::p2p::libp2p_connection;
-use crate::p2p::types::PeerAddr;
-use crate::p2p::ChainAdapter;
-use crate::util::StopState;
-use chrono::prelude::{DateTime, Utc};
-use chrono::Duration;
+use mwc_core::global;
 use mwc_core::global::PEER_PING_INTERVAL_SECONDS;
+use mwc_core::global::{FLOONET_DNS_SEEDS, MAINNET_DNS_SEEDS};
+use mwc_core::pow::Difficulty;
+use mwc_crates::chrono::prelude::{DateTime, Utc};
+use mwc_crates::chrono::Duration;
+use mwc_crates::log::{debug, error, info, trace, warn};
+use mwc_crates::rand::prelude::*;
+use mwc_crates::sysinfo::{CpuRefreshKind, RefreshKind, System};
+use mwc_p2p;
+#[cfg(feature = "libp2p")]
+use mwc_p2p::libp2p_connection;
 use mwc_p2p::tor::arti::is_arti_healthy;
+use mwc_p2p::types::PeerAddr;
 use mwc_p2p::types::PeerAdvertised;
+use mwc_p2p::ChainAdapter;
 use mwc_p2p::PeerAddr::Onion;
 use mwc_p2p::{msg::PeerAddrs, network_status, Capabilities, P2PConfig};
-use rand::prelude::*;
+use mwc_util::StopState;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::ToSocketAddrs;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::{thread, time};
-use sysinfo::{CpuRefreshKind, RefreshKind, System};
 
 const CONNECT_TO_SEED_INTERVAL: i64 = 30;
 const EXPIRE_INTERVAL: i64 = 3600;
@@ -60,7 +61,7 @@ const DELETE_ABSOLETE_PEER_CHANCES: u32 = 150;
 const PEER_Q_EXPECTED_SIZE: usize = PEER_MAX_INITIATE_CONNECTIONS;
 
 pub fn connect_and_monitor(
-	p2p_server: Arc<p2p::Server>,
+	p2p_server: Arc<mwc_p2p::Server>,
 	seed_list: Box<dyn Fn() -> Vec<PeerAddr> + Send>,
 	config: P2PConfig,
 	stop_state: Arc<StopState>,
@@ -242,8 +243,8 @@ pub fn connect_and_monitor(
 }
 
 fn monitor_peers(
-	peers: Arc<p2p::Peers>,
-	config: p2p::P2PConfig,
+	peers: Arc<mwc_p2p::Peers>,
+	config: P2PConfig,
 	use_tor_connection: bool,
 	listen_q_addrs: &mut VecDeque<PeerAddr>,
 	request_more_connections: bool,
@@ -261,7 +262,7 @@ fn monitor_peers(
 
 	for x in peers.all_peer_data(Capabilities::UNKNOWN).into_iter() {
 		match x.flags {
-			p2p::State::Banned => {
+			mwc_p2p::State::Banned => {
 				let interval = Utc::now().timestamp() - x.last_banned;
 				// Unban peer
 				if interval >= config.ban_window() {
@@ -276,8 +277,8 @@ fn monitor_peers(
 					banned_count += 1;
 				}
 			}
-			p2p::State::Healthy => healthy_count += 1,
-			p2p::State::Defunct => defuncts.push(x),
+			mwc_p2p::State::Healthy => healthy_count += 1,
+			mwc_p2p::State::Defunct => defuncts.push(x),
 		}
 		total_count += 1;
 	}
@@ -322,7 +323,7 @@ fn monitor_peers(
 	{
 		trace!("monitor_peers: ask {} for more peers", p.info.addr,);
 		let _ = p.send_peer_request(
-			p2p::Capabilities::PEER_LIST | boost_peers_capabilities,
+			Capabilities::PEER_LIST | boost_peers_capabilities,
 			use_tor_connection,
 		);
 	}
@@ -335,7 +336,7 @@ fn monitor_peers(
 		// Outage was recently detected, reverting recent Defuncts peers back to healthy
 		for peer in &defuncts {
 			if peer.last_connected > connection_time_limit {
-				let _ = peers.update_state(&peer.addr, p2p::State::Healthy);
+				let _ = peers.update_state(&peer.addr, mwc_p2p::State::Healthy);
 			}
 		}
 		// reset connection history
@@ -386,7 +387,7 @@ fn monitor_peers(
 		// and queue them up for a connection attempt
 		// intentionally make too many attempts (2x) as some (most?) will fail
 		// as many nodes in our db are not publicly accessible
-		let new_peers = peers.find_peers(p2p::State::Healthy, boost_peers_capabilities);
+		let new_peers = peers.find_peers(mwc_p2p::State::Healthy, boost_peers_capabilities);
 		for p in new_peers.iter() {
 			if !peers.is_known(&p.addr) && !connecting_history.contains_key(&p.addr) {
 				listen_q_addrs.push_back(p.addr.clone());
@@ -411,7 +412,7 @@ fn monitor_peers(
 // Check if we have any pre-existing peer in db. If so, start with those,
 // otherwise use the seeds provided.
 fn connect_to_seeds_and_peers(
-	peers: Arc<p2p::Peers>,
+	peers: Arc<mwc_p2p::Peers>,
 	listen_q_addrs: &mut VecDeque<PeerAddr>,
 	seed_list: &Vec<PeerAddr>,
 	config: P2PConfig,
@@ -443,11 +444,11 @@ fn connect_to_seeds_and_peers(
 		// check if we have some peers in db
 		// look for peers that are able to give us other peers (via PEER_LIST capability)
 		let mut found_peers = peers.find_peers(
-			p2p::State::Healthy,
-			p2p::Capabilities::PEER_LIST | peers.get_boost_peers_capabilities(),
+			mwc_p2p::State::Healthy,
+			Capabilities::PEER_LIST | peers.get_boost_peers_capabilities(),
 		);
 		if found_peers.is_empty() {
-			found_peers = peers.find_peers(p2p::State::Healthy, p2p::Capabilities::PEER_LIST);
+			found_peers = peers.find_peers(mwc_p2p::State::Healthy, Capabilities::PEER_LIST);
 		}
 		info!(
 			"Found known healthy peers to reconnect: {}",
@@ -492,8 +493,8 @@ fn connect_to_seeds_and_peers(
 /// connection if the max peer count isn't exceeded. A request for more
 /// peers is also automatically sent after connection.
 fn listen_for_addrs(
-	peers: Arc<p2p::Peers>,
-	p2p: Arc<p2p::Server>,
+	peers: Arc<mwc_p2p::Peers>,
+	p2p: Arc<mwc_p2p::Server>,
 	connecting_history: &mut HashMap<PeerAddr, DateTime<Utc>>,
 	use_tor_connection: bool,
 	connection_threads: &mut Vec<thread::JoinHandle<()>>,
@@ -608,7 +609,7 @@ fn listen_for_addrs(
 							error!("Failed send_ping to {}, Error: {}", p.info.addr, e);
 						}
 
-						let _ = peers_c.update_state(&addr_c, p2p::State::Healthy);
+						let _ = peers_c.update_state(&addr_c, mwc_p2p::State::Healthy);
 					}
 					Err(mwc_p2p::Error::TorRestarting | mwc_p2p::Error::TorNotInitialized) => {
 						debug!("Trying connect when Tor is offline, skipping the attempt");
@@ -620,7 +621,7 @@ fn listen_for_addrs(
 							let _ = peers_c.delete_peer(&addr_c);
 						} else {
 							debug!("Connection to the peer {} was rejected, {}", addr_c, e);
-							let _ = peers_c.update_state(&addr_c, p2p::State::Defunct);
+							let _ = peers_c.update_state(&addr_c, mwc_p2p::State::Defunct);
 						}
 					}
 				}

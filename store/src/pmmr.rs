@@ -18,13 +18,15 @@ use std::fs;
 use std::{io, time};
 
 use crate::leaf_set::LeafSet;
-use crate::mwc_core::core::hash::{Hash, Hashed};
-use crate::mwc_core::core::pmmr::{self, family, Backend};
-use crate::mwc_core::core::BlockHeader;
-use crate::mwc_core::ser::{PMMRable, ProtocolVersion};
 use crate::prune_list::PruneList;
 use crate::types::{AppendOnlyFile, DataFile, SizeEntry, SizeInfo};
-use croaring::Bitmap;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::pmmr::{self, family, Backend};
+use mwc_core::core::BlockHeader;
+use mwc_core::map_vec;
+use mwc_core::ser::{PMMRable, ProtocolVersion};
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::log::{debug, error};
 use std::path::{Path, PathBuf};
 
 const PMMR_HASH_FILE: &str = "pmmr_hash.bin";
@@ -438,7 +440,7 @@ impl<T: PMMRable> PMMRBackend<T> {
 	/// will have a suitable output_pos. This is used to enforce a horizon
 	/// after which the local node should have all the data to allow rewinding.
 	pub fn check_compact(&mut self, cutoff_pos: u64, rewind_rm_pos: &Bitmap) -> io::Result<bool> {
-		assert!(self.prunable, "Trying to compact a non-prunable PMMR");
+		debug_assert!(self.prunable, "Trying to compact a non-prunable PMMR");
 
 		// Calculate the sets of leaf positions and node positions to remove based
 		// on the cutoff_pos provided.

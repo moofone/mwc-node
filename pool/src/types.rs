@@ -16,15 +16,15 @@
 //! The primary module containing the implementations of the transaction pool
 //! and its top-level members.
 
-use self::core::consensus;
-use self::core::core::block;
-use self::core::core::committed;
-use self::core::core::hash::Hash;
-use self::core::core::transaction::{self, Transaction};
-use self::core::core::{BlockHeader, BlockSums, Inputs, OutputIdentifier};
-use chrono::prelude::*;
-use mwc_core as core;
-use mwc_keychain as keychain;
+use mwc_core::consensus;
+use mwc_core::core::block;
+use mwc_core::core::committed;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::transaction::{self, Transaction};
+use mwc_core::core::{BlockHeader, BlockSums, Inputs, OutputIdentifier};
+use mwc_crates::chrono::prelude::*;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
 
 /// Dandelion "epoch" length.
 const DANDELION_EPOCH_SECS: u16 = 600;
@@ -47,6 +47,7 @@ const DANDELION_ALWAYS_STEM_OUR_TXS: bool = true;
 /// Configuration for "Dandelion".
 /// Note: shared between p2p and pool.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub struct DandelionConfig {
 	/// Length of each "epoch".
 	#[serde(default = "default_dandelion_epoch_secs")]
@@ -100,6 +101,7 @@ fn default_dandelion_always_stem_our_txs() -> bool {
 
 /// Transaction pool configuration
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub struct PoolConfig {
 	/// Base fee for a transaction to be accepted by the pool. The transaction
 	/// weight is computed from its number of inputs, outputs and kernels and
@@ -158,6 +160,7 @@ fn default_mineable_max_weight() -> u64 {
 /// Represents a single entry in the pool.
 /// A single (possibly aggregated) transaction.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct PoolEntry {
 	/// Info on where this tx originated from.
 	pub src: TxSource,
@@ -184,6 +187,7 @@ impl PoolEntry {
 /// Most likely this will evolve to contain some sort of network identifier,
 /// once we get a better sense of what transaction building might look like.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum TxSource {
 	PushApi,
 	Broadcast,
@@ -213,7 +217,7 @@ pub enum PoolError {
 	InvalidBlock(block::Error),
 	/// Underlying keychain error.
 	#[error("Tx Pool Keychain error {0}")]
-	Keychain(keychain::Error),
+	Keychain(mwc_keychain::Error),
 	/// Underlying "committed" error.
 	#[error("Tx Pool Committed error {0}")]
 	Committed(committed::Error),
@@ -271,8 +275,8 @@ impl From<block::Error> for PoolError {
 	}
 }
 
-impl From<keychain::Error> for PoolError {
-	fn from(e: keychain::Error) -> PoolError {
+impl From<mwc_keychain::Error> for PoolError {
+	fn from(e: mwc_keychain::Error) -> PoolError {
 		PoolError::Keychain(e)
 	}
 }

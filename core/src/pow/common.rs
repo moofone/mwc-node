@@ -17,9 +17,9 @@
 
 use crate::pow::error::Error;
 use crate::pow::siphash::siphash24;
-use blake2::blake2b::blake2b;
-use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
-use num::{PrimInt, ToPrimitive};
+use mwc_crates::blake2_rfc::blake2b::blake2b;
+use mwc_crates::byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
+use mwc_crates::num::{PrimInt, ToPrimitive};
 use std::fmt;
 use std::hash::Hash;
 use std::io::Cursor;

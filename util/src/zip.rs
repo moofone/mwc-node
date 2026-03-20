@@ -14,24 +14,25 @@
 // limitations under the License.
 
 /// Wrappers around the `zip-rs` library to compress and decompress zip archives.
+use mwc_crates::zip;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use self::zip_rs::write::FileOptions;
-use zip as zip_rs;
+use mwc_crates::log::{error, info};
+use mwc_crates::zip::write::SimpleFileOptions;
 
 /// Create a zip archive from source dir and list of relative file paths.
 /// Permissions are set to 644 by default.
 pub fn create_zip(dst_file: &File, src_dir: &Path, files: Vec<PathBuf>) -> io::Result<()> {
 	let mut writer = {
-		let zip = zip_rs::ZipWriter::new(dst_file);
+		let zip = zip::ZipWriter::new(dst_file);
 		BufWriter::new(zip)
 	};
 
-	let options = FileOptions::default()
-		.compression_method(zip_rs::CompressionMethod::Stored)
+	let options = SimpleFileOptions::default()
+		.compression_method(zip::CompressionMethod::Deflated)
 		.unix_permissions(0o644);
 
 	for x in &files {
@@ -53,7 +54,8 @@ pub fn create_zip(dst_file: &File, src_dir: &Path, files: Vec<PathBuf>) -> io::R
 		}
 	}
 
-	writer.get_mut().finish()?;
+	let zip = writer.into_inner()?;
+	zip.finish()?;
 	dst_file.sync_all()?;
 	Ok(())
 }
@@ -63,7 +65,7 @@ pub fn extract_files(from_archive: File, dest: &Path, files: Vec<PathBuf>) -> io
 	let dest: PathBuf = PathBuf::from(dest);
 	let files: Vec<_> = files.to_vec();
 	let res = thread::spawn(move || {
-		let mut archive = zip_rs::ZipArchive::new(from_archive).map_err(|e| {
+		let mut archive = zip::ZipArchive::new(from_archive).map_err(|e| {
 			io::Error::new(
 				io::ErrorKind::Other,
 				format!("Open Archive file error, {}", e),

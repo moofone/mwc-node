@@ -15,16 +15,16 @@
 
 //! Owner API External Definition
 
-use crate::chain::{Chain, SyncState};
-use crate::core::core::hash::Hash;
 use crate::handlers::chain_api::{ChainCompactHandler, ChainValidationHandler};
 use crate::handlers::peers_api::{PeerHandler, PeersConnectedHandler};
 use crate::handlers::server_api::StatusHandler;
 use crate::handlers::utils::w;
-use crate::p2p::{self, PeerData};
 use crate::rest::*;
 use crate::types::Status;
+use mwc_chain::{Chain, SyncState};
+use mwc_core::core::hash::Hash;
 use mwc_p2p::types::PeerInfoDisplayLegacy;
+use mwc_p2p::{self, PeerData};
 use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::sync::Weak;
@@ -38,7 +38,7 @@ use std::sync::Weak;
 
 pub struct Owner {
 	pub chain: Weak<Chain>,
-	pub peers: Weak<p2p::Peers>,
+	pub peers: Weak<mwc_p2p::Peers>,
 	pub sync_state: Weak<SyncState>,
 }
 
@@ -56,7 +56,11 @@ impl Owner {
 	/// * An instance of the Node holding references to the current chain, transaction pool, peers and sync_state.
 	///
 
-	pub fn new(chain: Weak<Chain>, peers: Weak<p2p::Peers>, sync_state: Weak<SyncState>) -> Self {
+	pub fn new(
+		chain: Weak<Chain>,
+		peers: Weak<mwc_p2p::Peers>,
+		sync_state: Weak<SyncState>,
+	) -> Self {
 		Owner {
 			chain,
 			peers,

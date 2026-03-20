@@ -12,18 +12,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain::{self, SyncState, SyncStatus};
-use crate::core::core::hash::{Hash, Hashed};
 use crate::mwc::sync::sync_peers::SyncPeers;
 use crate::mwc::sync::sync_utils;
 use crate::mwc::sync::sync_utils::{RequestTracker, SyncRequestResponses, SyncResponse};
-use crate::p2p;
-use chrono::{DateTime, Utc};
 use mwc_chain::pibd_params::PibdParams;
+use mwc_chain::{self, SyncState, SyncStatus};
 use mwc_chain::{pibd_params, Chain};
-use mwc_p2p::{Peer, PeerAddr};
-use p2p::Capabilities;
-use rand::prelude::*;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_crates::chrono::{DateTime, Utc};
+use mwc_crates::log::{debug, error, info, warn};
+use mwc_crates::rand;
+use mwc_crates::rand::prelude::*;
+use mwc_p2p::Capabilities;
+use mwc_p2p::{Peer, PeerAddr, Peers};
 use std::cmp;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
@@ -64,11 +65,11 @@ impl BodySync {
 	// Expected that it is called ONLY when state_sync is done
 	pub fn request(
 		&self,
-		in_peers: &Arc<p2p::Peers>,
+		in_peers: &Arc<Peers>,
 		sync_state: &SyncState,
 		sync_peers: &SyncPeers,
 		best_height: u64,
-	) -> Result<SyncResponse, chain::Error> {
+	) -> Result<SyncResponse, mwc_chain::Error> {
 		// check if we need something
 		let head = self.chain.head()?;
 		let header_head = self.chain.header_head()?;
@@ -294,7 +295,7 @@ impl BodySync {
 		valid_block: bool, // block accepted/rejected flag
 		block_hash: &Hash,
 		peer: &PeerAddr,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<Peers>,
 		sync_peers: &SyncPeers,
 	) {
 		// Applying valid only to initiated requests. Others and duplicated shouldn't affect this workflow
@@ -353,7 +354,7 @@ impl BodySync {
 		}
 	}
 
-	fn is_block_recieved(&self, hash: &Hash) -> Result<bool, chain::Error> {
+	fn is_block_recieved(&self, hash: &Hash) -> Result<bool, mwc_chain::Error> {
 		Ok(self.chain.is_orphan(&hash) || self.chain.block_exists(&hash)?)
 	}
 
@@ -379,7 +380,7 @@ impl BodySync {
 		need_request: &mut usize,
 		peers: &Vec<Arc<Peer>>,
 		sync_peers: &SyncPeers,
-	) -> Result<Vec<(u64, Hash)>, chain::Error> {
+	) -> Result<Vec<(u64, Hash)>, mwc_chain::Error> {
 		// request_series naturally from head to tail, but requesting better to send from tail to the head....
 		let mut peers = peers.clone();
 		let mut waiting_heights: Vec<(u64, Hash)> = Vec::new();
@@ -481,7 +482,7 @@ impl BodySync {
 								"Processing duplicated request for the block {} at {}, peer {:?}",
 								hash, height, p.info.addr
 							);
-							match p.send_block_request(hash, chain::Options::SYNC) {
+							match p.send_block_request(hash, mwc_chain::Options::SYNC) {
 								Ok(_) => self
 									.retry_expiration_times
 									.write()
@@ -531,7 +532,7 @@ impl BodySync {
 					"Processing request for the block {} at {}, peer {:?}",
 					hash, height, peer.info.addr
 				);
-				if let Err(e) = peer.send_block_request(hash.clone(), chain::Options::SYNC) {
+				if let Err(e) = peer.send_block_request(hash.clone(), mwc_chain::Options::SYNC) {
 					let msg = format!(
 						"Failed to send block request to peer {}, {}",
 						peer.info.addr, e
@@ -556,7 +557,7 @@ impl BodySync {
 		need_request: usize,
 		peers: &Vec<Arc<Peer>>,
 		sync_peers: &SyncPeers,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		debug_assert!(need_request > 0);
 
 		let mut rng = rand::thread_rng();
@@ -581,7 +582,7 @@ impl BodySync {
 							"Processing duplicated request for the block {} at {}, peer {:?}",
 							hash, height, dup_peer.info.addr
 						);
-						match dup_peer.send_block_request(hash, chain::Options::SYNC) {
+						match dup_peer.send_block_request(hash, mwc_chain::Options::SYNC) {
 							Ok(_) => self
 								.retry_expiration_times
 								.write()

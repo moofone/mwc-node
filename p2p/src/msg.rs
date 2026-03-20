@@ -15,27 +15,34 @@
 
 //! Message types that transit over the network and related serialization code.
 
-use crate::chain::txhashset::BitmapSegment;
 use crate::conn::Tracker;
-use crate::mwc_core::core::hash::Hash;
-use crate::mwc_core::core::transaction::{OutputIdentifier, TxKernel};
-use crate::mwc_core::core::{
-	BlockHeader, Segment, SegmentIdentifier, Transaction, UntrustedBlock, UntrustedBlockHeader,
-	UntrustedCompactBlock,
-};
-use crate::mwc_core::pow::Difficulty;
-use crate::mwc_core::ser::{
-	self, DeserializationMode, ProtocolVersion, Readable, Reader, StreamingReader, Writeable,
-	Writer,
-};
-use crate::mwc_core::{consensus, global};
 use crate::types::{
 	AttachmentUpdate, Capabilities, Error, PeerAddr, ReasonForBan, MAX_BLOCK_HEADERS, MAX_LOCATORS,
 	MAX_PEER_ADDRS,
 };
-use crate::util::secp::pedersen::RangeProof;
-use bytes::Bytes;
-use num::FromPrimitive;
+use mwc_chain::txhashset::BitmapSegment;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::transaction::{OutputIdentifier, TxKernel};
+use mwc_core::core::{
+	BlockHeader, Segment, SegmentIdentifier, Transaction, UntrustedBlock, UntrustedBlockHeader,
+	UntrustedCompactBlock,
+};
+use mwc_core::pow::Difficulty;
+use mwc_core::ser::{
+	self, DeserializationMode, ProtocolVersion, Readable, Reader, StreamingReader, Writeable,
+	Writer,
+};
+use mwc_core::ser_multiread;
+use mwc_core::ser_multiwrite;
+use mwc_core::{consensus, global};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::enum_primitive::{
+	enum_from_primitive, enum_from_primitive_impl, enum_from_primitive_impl_ty,
+};
+use mwc_crates::log::{error, trace};
+use mwc_crates::num::FromPrimitive;
+use mwc_crates::secp::pedersen::RangeProof;
+use mwc_crates::serde::{self, Serialize};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -628,6 +635,7 @@ impl Readable for GetPeerAddrs {
 /// Peer addresses we know of that are fresh enough, in response to
 /// GetPeerAddrs.
 #[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(crate = "serde")]
 pub struct PeerAddrs {
 	pub peers: Vec<PeerAddr>,
 }

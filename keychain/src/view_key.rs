@@ -13,19 +13,19 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::blake2::blake2b::blake2b;
-use byteorder::{BigEndian, ByteOrder};
-//use crate::sha2::{Digest, Sha256};
+use mwc_crates::blake2_rfc::blake2b::blake2b;
+use mwc_crates::byteorder::{BigEndian, ByteOrder};
+//use mwc_crates::sha2::{Digest, Sha256};
 use super::extkey_bip32::{
 	BIP32Hasher, ChainCode, ChildNumber, Error as BIP32Error, ExtendedPrivKey, ExtendedPubKey,
 	Fingerprint,
 };
 use super::types::{Error, Keychain};
-use crate::util::secp::constants::GENERATOR_PUB_J_RAW;
-use crate::util::secp::ffi;
-use crate::util::secp::key::{PublicKey, SecretKey};
-use crate::util::secp::Secp256k1;
 use crate::SwitchCommitmentType;
+use mwc_crates::secp::constants::GENERATOR_PUB_J_RAW;
+use mwc_crates::secp::ffi;
+use mwc_crates::secp::key::{PublicKey, SecretKey};
+use mwc_crates::secp::Secp256k1;
 
 /*const VERSION_FLOO_NS: [u8;4] = [0x03, 0x27, 0x3E, 0x4B];
 const VERSION_FLOO: [u8;4]    = [0x03, 0x27, 0x3E, 0x4B];

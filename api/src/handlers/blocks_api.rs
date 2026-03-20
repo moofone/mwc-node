@@ -13,16 +13,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 use super::utils::{get_output, get_output_v2, w};
-use crate::chain;
-use crate::core::core::hash::Hash;
-use crate::core::core::hash::Hashed;
 use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::types::*;
-use crate::util;
 use crate::web::*;
-use hyper::{Body, Request, StatusCode};
-use regex::Regex;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::hash::Hashed;
+use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::regex::Regex;
+use mwc_crates::url;
 use std::sync::Weak;
 
 pub const BLOCK_TRANSFER_LIMIT: u64 = 1000;
@@ -33,7 +33,7 @@ pub const BLOCK_TRANSFER_LIMIT: u64 = 1000;
 /// GET /v1/headers/<output commit>
 ///
 pub struct HeaderHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl HeaderHandler {
@@ -54,7 +54,7 @@ impl HeaderHandler {
 			}
 		}
 		check_block_param(&input)?;
-		let vec = util::from_hex(&input)
+		let vec = mwc_util::from_hex(&input)
 			.map_err(|e| Error::Argument(format!("invalid input: {}, {}", input, e)))?;
 		let h = Hash::from_vec(&vec);
 		let header = w(&self.chain)?
@@ -159,7 +159,7 @@ impl Handler for HeaderHandler {
 /// Optionally turn off the Merkle proof extraction by passing "?no_merkle_proof" query
 /// param GET /v1/blocks/<hash>?no_merkle_proof
 pub struct BlockHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl BlockHandler {
@@ -287,7 +287,7 @@ impl BlockHandler {
 			}
 		}
 		check_block_param(&input)?;
-		let vec = util::from_hex(&input)
+		let vec = mwc_util::from_hex(&input)
 			.map_err(|e| Error::Argument(format!("invalid input {}, {}", input, e)))?;
 		Ok(Hash::from_vec(&vec))
 	}

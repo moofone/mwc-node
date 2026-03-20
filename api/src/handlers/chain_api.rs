@@ -14,21 +14,20 @@
 // limitations under the License.
 
 use super::utils::{get_output, get_output_v2, w};
-use crate::chain;
-use crate::core::core::hash::{Hash, Hashed};
 use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::types::*;
-use crate::util;
-use crate::util::secp::pedersen::Commitment;
 use crate::web::*;
-use hyper::{Body, Request, StatusCode};
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::log::{debug, error, warn};
+use mwc_crates::secp::pedersen::Commitment;
 use std::sync::Weak;
 
 /// Chain handler. Get the head details.
 /// GET /v1/chain
 pub struct ChainHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl ChainHandler {
@@ -49,7 +48,7 @@ impl Handler for ChainHandler {
 /// Chain validation handler.
 /// GET /v1/chain/validate
 pub struct ChainValidationHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl ChainValidationHandler {
@@ -79,7 +78,7 @@ impl Handler for ChainValidationHandler {
 /// storage space.
 /// POST /v1/chain/compact
 pub struct ChainCompactHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl ChainCompactHandler {
@@ -107,7 +106,7 @@ impl Handler for ChainCompactHandler {
 // GET /v1/chain/outputs/byids?id=xxx&id=yyy&id=zzz
 // GET /v1/chain/outputs/byheight?start_height=101&end_height=200
 pub struct OutputHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl OutputHandler {
@@ -331,7 +330,7 @@ impl OutputHandler {
 		let query = must_get_query!(req);
 		let params = QueryParams::from(query);
 		params.process_multival_param("id", |id| {
-			if let Ok(x) = util::from_hex(id) {
+			if let Ok(x) = mwc_util::from_hex(id) {
 				commitments.push(Commitment::from_vec(x));
 			} else {
 				warn!(
@@ -408,7 +407,7 @@ impl Handler for OutputHandler {
 /// GET /v1/chain/kernels/XXX?min_height=YYY&max_height=ZZZ
 /// The `min_height` and `max_height` parameters are optional
 pub struct KernelHandler {
-	pub chain: Weak<chain::Chain>,
+	pub chain: Weak<mwc_chain::Chain>,
 }
 
 impl KernelHandler {
@@ -420,7 +419,7 @@ impl KernelHandler {
 			.rsplit('/')
 			.next()
 			.ok_or_else(|| Error::RequestError("missing excess".into()))?;
-		let excess_v = util::from_hex(excess_s)
+		let excess_v = mwc_util::from_hex(excess_s)
 			.map_err(|e| Error::RequestError(format!("invalid excess hex {}, {}", excess_s, e)))?;
 		if excess_v.len() != 33 {
 			return Err(Error::RequestError(format!(
@@ -487,7 +486,7 @@ impl KernelHandler {
 		min_height: Option<u64>,
 		max_height: Option<u64>,
 	) -> Result<LocatedTxKernel, Error> {
-		let excess = util::from_hex(&excess_s)
+		let excess = mwc_util::from_hex(&excess_s)
 			.map_err(|e| Error::RequestError(format!("invalid excess hex {}, {}", excess_s, e)))?;
 		if excess.len() != 33 {
 			return Err(Error::RequestError(format!(

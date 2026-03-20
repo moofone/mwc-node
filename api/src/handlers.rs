@@ -41,28 +41,28 @@ use self::version_api::VersionHandler;
 use crate::auth::{
 	BasicAuthMiddleware, BasicAuthURIMiddleware, MWC_BASIC_REALM, MWC_FOREIGN_BASIC_REALM,
 };
-use crate::chain;
-use crate::chain::{Chain, SyncState};
-use crate::core::global;
-use crate::core::stratum;
 use crate::foreign::Foreign;
 use crate::foreign_rpc::ForeignRpc;
 use crate::owner::Owner;
 use crate::owner_rpc::OwnerRpc;
-use crate::p2p;
-use crate::pool;
-use crate::pool::{BlockChain, PoolAdapter};
 use crate::rest::{ApiServer, Error, TLSConfig};
 use crate::router::ResponseFuture;
 use crate::router::{Router, RouterError};
 use crate::stratum::Stratum;
 use crate::stratum_rpc::StratumRpc;
-use crate::util::to_base64;
-use crate::util::StopState;
 use crate::web::*;
-use easy_jsonrpc_mwc::{Handler, MaybeReply};
-use hyper::{Body, Request, Response, StatusCode};
-use serde::Serialize;
+use mwc_chain::{Chain, SyncState};
+use mwc_core::global;
+use mwc_core::stratum;
+use mwc_crates::easy_jsonrpc_mwc::{Handler, MaybeReply};
+use mwc_crates::hyper;
+use mwc_crates::hyper::{Body, Request, Response, StatusCode};
+use mwc_crates::log::{error, warn};
+use mwc_crates::serde::Serialize;
+use mwc_crates::serde_json;
+use mwc_pool::{BlockChain, PoolAdapter};
+use mwc_util::to_base64;
+use mwc_util::StopState;
 use std::net::SocketAddr;
 use std::sync::RwLock;
 use std::sync::{Arc, Weak};
@@ -73,10 +73,10 @@ use std::time::Instant;
 /// Listener version, providing same API but listening for requests on a
 /// port and wrapping the calls
 pub fn build_node_router<B, P>(
-	chain: Arc<chain::Chain>,
-	tx_pool: Arc<RwLock<pool::TransactionPool<B, P>>>,
-	peers: Arc<p2p::Peers>,
-	sync_state: Arc<chain::SyncState>,
+	chain: Arc<Chain>,
+	tx_pool: Arc<RwLock<mwc_pool::TransactionPool<B, P>>>,
+	peers: Arc<mwc_p2p::Peers>,
+	sync_state: Arc<SyncState>,
 	api_secret: Option<String>,
 	foreign_api_secret: Option<String>,
 	stratum_ip_pool: Arc<stratum::connections::StratumIpPool>,
@@ -156,10 +156,10 @@ where
 /// port and wrapping the calls
 pub fn node_apis<B, P>(
 	addr: &str,
-	chain: Arc<chain::Chain>,
-	tx_pool: Arc<RwLock<pool::TransactionPool<B, P>>>,
-	peers: Arc<p2p::Peers>,
-	sync_state: Arc<chain::SyncState>,
+	chain: Arc<Chain>,
+	tx_pool: Arc<RwLock<mwc_pool::TransactionPool<B, P>>>,
+	peers: Arc<mwc_p2p::Peers>,
+	sync_state: Arc<SyncState>,
 	api_secret: Option<String>,
 	foreign_api_secret: Option<String>,
 	tls_config: Option<TLSConfig>,
@@ -218,13 +218,17 @@ where
 /// V2 API Handler/Wrapper for owner functions
 pub struct OwnerAPIHandlerV2 {
 	pub chain: Weak<Chain>,
-	pub peers: Weak<p2p::Peers>,
+	pub peers: Weak<mwc_p2p::Peers>,
 	pub sync_state: Weak<SyncState>,
 }
 
 impl OwnerAPIHandlerV2 {
 	/// Create a new owner API handler for GET methods
-	pub fn new(chain: Weak<Chain>, peers: Weak<p2p::Peers>, sync_state: Weak<SyncState>) -> Self {
+	pub fn new(
+		chain: Weak<Chain>,
+		peers: Weak<mwc_p2p::Peers>,
+		sync_state: Weak<SyncState>,
+	) -> Self {
 		OwnerAPIHandlerV2 {
 			chain,
 			peers,
@@ -276,7 +280,7 @@ where
 {
 	pub peers: Weak<mwc_p2p::Peers>,
 	pub chain: Weak<Chain>,
-	pub tx_pool: Weak<RwLock<pool::TransactionPool<B, P>>>,
+	pub tx_pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 	pub sync_state: Weak<SyncState>,
 	start_time: Instant,
 }
@@ -290,7 +294,7 @@ where
 	pub fn new(
 		peers: Weak<mwc_p2p::Peers>,
 		chain: Weak<Chain>,
-		tx_pool: Weak<RwLock<pool::TransactionPool<B, P>>>,
+		tx_pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 		sync_state: Weak<SyncState>,
 	) -> Self {
 		ForeignAPIHandlerV2 {
@@ -463,10 +467,10 @@ fn response<T: Into<Body>>(status: StatusCode, text: T) -> Response<Body> {
 	note = "The V1 Node API will be removed in mwc 5.0.0. Please migrate to the V2 API as soon as possible."
 )]*/
 pub fn build_router<B, P>(
-	chain: Arc<chain::Chain>,
-	tx_pool: Arc<RwLock<pool::TransactionPool<B, P>>>,
-	peers: Arc<p2p::Peers>,
-	sync_state: Arc<chain::SyncState>,
+	chain: Arc<Chain>,
+	tx_pool: Arc<RwLock<mwc_pool::TransactionPool<B, P>>>,
+	peers: Arc<mwc_p2p::Peers>,
+	sync_state: Arc<SyncState>,
 ) -> Result<Router, RouterError>
 where
 	B: BlockChain + 'static,

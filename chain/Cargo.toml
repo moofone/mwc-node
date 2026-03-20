@@ -10,26 +10,8 @@ workspace = ".."
 edition = "2018"
 
 [dependencies]
-bit-vec = "0.6"
-bitflags = "1"
-byteorder = "1"
-croaring = "1.1"
-enum_primitive = "0.1"
-log = "0.4"
-serde = "1"
-serde_derive = "1"
-thiserror = "1"
-chrono = "0.4.11"
-lazy_static = "1"
-num_cpus = "1"
-crossbeam = "0.8"
-sysinfo = "0.32"
-
+mwc_crates = { path = "../mwc_crates", version = "6.0.1" }
 mwc_core = { path = "../core", version = "6.0.1" }
 mwc_keychain = { path = "../keychain", version = "6.0.1" }
 mwc_store = { path = "../store", version = "6.0.1" }
 mwc_util = { path = "../util", version = "6.0.1" }
-
-[dev-dependencies]
-env_logger = "0.7"
-rand = "0.6"

@@ -13,9 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_util as util;
-
-use crate::util::zip;
+use mwc_util::zip;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};

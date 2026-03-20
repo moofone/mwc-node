@@ -14,8 +14,8 @@
 // limitations under the License.
 
 use crate::conn::MessageHandler;
-use crate::mwc_core::core::{hash::Hashed, CompactBlock};
-use crate::{chain, Capabilities, ReasonForBan};
+use crate::{Capabilities, ReasonForBan};
+use mwc_core::core::{hash::Hashed, CompactBlock};
 
 use crate::msg::{
 	ArchiveHeaderData, Consumed, Headers, HeadersHashSegmentResponse, Message, Msg,
@@ -26,6 +26,7 @@ use crate::serv::Server;
 use crate::tor::arti::is_valid_onion_v3;
 use crate::types::{Error, NetAdapter, PeerAddr, PeerInfo};
 use mwc_core::core::hash::Hash;
+use mwc_crates::log::{debug, error, info, trace, warn};
 use std::sync::Arc;
 
 pub struct Protocol {
@@ -152,7 +153,7 @@ impl MessageHandler for Protocol {
 				// received.
 				// If we requested this block from a peer due to our node syncing then
 				// the peer adapter will override opts to reflect this.
-				adapter.block_received(b, &self.peer_info, chain::Options::NONE)?;
+				adapter.block_received(b, &self.peer_info, mwc_chain::Options::NONE)?;
 				Consumed::None
 			}
 
@@ -439,7 +440,7 @@ impl MessageHandler for Protocol {
 						self.peer_info.version,
 						self.server.get_context_id(),
 					)?),
-					Err(chain::Error::SegmenterHeaderMismatch(hash, height)) => {
+					Err(mwc_chain::Error::SegmenterHeaderMismatch(hash, height)) => {
 						Consumed::Response(Msg::new(
 							Type::HasAnotherArchiveHeader,
 							&ArchiveHeaderData {
@@ -537,7 +538,7 @@ impl MessageHandler for Protocol {
 						self.peer_info.version,
 						self.server.get_context_id(),
 					)?),
-					Err(chain::Error::SegmenterHeaderMismatch(hash, height)) => {
+					Err(mwc_chain::Error::SegmenterHeaderMismatch(hash, height)) => {
 						Consumed::Response(Msg::new(
 							Type::HasAnotherArchiveHeader,
 							&ArchiveHeaderData {
@@ -572,7 +573,7 @@ impl MessageHandler for Protocol {
 						self.peer_info.version,
 						self.server.get_context_id(),
 					)?),
-					Err(chain::Error::SegmenterHeaderMismatch(hash, height)) => {
+					Err(mwc_chain::Error::SegmenterHeaderMismatch(hash, height)) => {
 						Consumed::Response(Msg::new(
 							Type::HasAnotherArchiveHeader,
 							&ArchiveHeaderData {
@@ -604,7 +605,7 @@ impl MessageHandler for Protocol {
 						self.peer_info.version,
 						self.server.get_context_id(),
 					)?),
-					Err(chain::Error::SegmenterHeaderMismatch(hash, height)) => {
+					Err(mwc_chain::Error::SegmenterHeaderMismatch(hash, height)) => {
 						Consumed::Response(Msg::new(
 							Type::HasAnotherArchiveHeader,
 							&ArchiveHeaderData {
@@ -637,7 +638,7 @@ impl MessageHandler for Protocol {
 						self.peer_info.version,
 						self.server.get_context_id(),
 					)?),
-					Err(chain::Error::SegmenterHeaderMismatch(hash, height)) => {
+					Err(mwc_chain::Error::SegmenterHeaderMismatch(hash, height)) => {
 						Consumed::Response(Msg::new(
 							Type::HasAnotherArchiveHeader,
 							&ArchiveHeaderData {

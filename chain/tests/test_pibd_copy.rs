@@ -13,30 +13,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_util as util;
-
-#[macro_use]
-extern crate log;
-
-use crate::chain::txhashset::BitmapChunk;
-use crate::chain::types::NoopAdapter;
-use crate::core::core::{
+use mwc_chain::pibd_params::PibdParams;
+use mwc_chain::txhashset::BitmapChunk;
+use mwc_chain::txhashset::{Desegmenter, HeaderHashesDesegmenter, HeadersRecieveCache};
+use mwc_chain::types::NoopAdapter;
+use mwc_chain::types::HEADERS_PER_BATCH;
+use mwc_chain::{Error, Options, SyncState};
+use mwc_core::core::{
 	hash::{Hash, Hashed},
 	pmmr::segment::{Segment, SegmentIdentifier, SegmentType},
 	Block, OutputIdentifier, TxKernel,
 };
-use crate::core::{genesis, global, pow};
-use crate::util::secp::pedersen::RangeProof;
-use mwc_chain::pibd_params::PibdParams;
-use mwc_chain::txhashset::{Desegmenter, HeaderHashesDesegmenter, HeadersRecieveCache};
-use mwc_chain::types::HEADERS_PER_BATCH;
-use mwc_chain::{Error, Options, SyncState};
-use mwc_util::secp::rand::Rng;
+use mwc_core::{genesis, global, pow};
+use mwc_crates::log::debug;
+use mwc_crates::rand::seq::SliceRandom;
+use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::secp::pedersen::RangeProof;
 use mwc_util::StopState;
-use rand::seq::SliceRandom;
-use rand::thread_rng;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -62,7 +55,7 @@ fn _copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> io::Result<()>
 // segmenter responder, which will simulate feeding back segments as requested
 // by the desegmenter
 struct SegmenterResponder {
-	chain: Arc<chain::Chain>,
+	chain: Arc<mwc_chain::Chain>,
 }
 
 impl SegmenterResponder {
@@ -76,7 +69,7 @@ impl SegmenterResponder {
 		// The original chain we're reading from
 		let res = SegmenterResponder {
 			chain: Arc::new(
-				chain::Chain::init(
+				mwc_chain::Chain::init(
 					0,
 					chain_src_dir.into(),
 					dummy_adapter.clone(),
@@ -93,7 +86,7 @@ impl SegmenterResponder {
 		res
 	}
 
-	pub fn chain(&self) -> Arc<chain::Chain> {
+	pub fn chain(&self) -> Arc<mwc_chain::Chain> {
 		self.chain.clone()
 	}
 
@@ -133,7 +126,7 @@ impl SegmenterResponder {
 
 // Canned segmenter 'peer', building up its local chain from requested PIBD segments
 struct DesegmenterRequestor {
-	chain: Arc<chain::Chain>,
+	chain: Arc<mwc_chain::Chain>,
 	responder: Arc<SegmenterResponder>,
 }
 
@@ -148,7 +141,7 @@ impl DesegmenterRequestor {
 		// The original chain we're reading from
 		let res = DesegmenterRequestor {
 			chain: Arc::new(
-				chain::Chain::init(
+				mwc_chain::Chain::init(
 					0,
 					chain_src_dir.into(),
 					dummy_adapter.clone(),
@@ -294,7 +287,7 @@ impl DesegmenterRequestor {
 		let is_complete = desegmenter.is_complete();
 
 		debug!("Next segment IDS: {:?}", next_segment_ids);
-		let mut rng = rand::thread_rng();
+		let mut rng = thread_rng();
 		next_segment_ids.shuffle(&mut rng);
 
 		// For each segment, pick a desirable peer and send message
@@ -440,7 +433,7 @@ fn test_pibd_copy_impl(src_root_dir: &str, dest_root_dir: &str) {
 // entire live chain is beyond the capability of current CI
 // As above, but run on a real instance of a chain pointed where you like
 fn test_pibd_copy_real() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	// if testing against a real chain, insert location here
 	let src_root_dir = format!("/Users/bay/.mwc/floo_orig");
@@ -457,7 +450,7 @@ fn test_pibd_copy_real() {
 // After test_pibd_copy_real() call we need to validate the blockchain. This test is designed for profiling
 // and optimization test. That is why it is done separately, we want to be able workd with small steps.
 fn test_chain_validation() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	let src_root_dir = format!("/Users/bay/.mwc/main_orig/chain_data");
 	let dest_root_dir = format!("/Users/bay/.mwc/main_copy/chain_data");
@@ -469,7 +462,7 @@ fn test_chain_validation() {
 	let dummy_adapter = Arc::new(NoopAdapter {});
 
 	// The original chain we're reading from
-	let src_chain = chain::Chain::init(
+	let src_chain = mwc_chain::Chain::init(
 		0,
 		src_root_dir.into(),
 		dummy_adapter.clone(),
@@ -480,7 +473,7 @@ fn test_chain_validation() {
 	)
 	.unwrap();
 
-	let dst_chain = chain::Chain::init(
+	let dst_chain = mwc_chain::Chain::init(
 		0,
 		dest_root_dir.into(),
 		dummy_adapter.clone(),
@@ -504,7 +497,7 @@ fn test_chain_validation() {
 	let mut headers_are_done = false;
 	let mut blocks_are_done = false;
 
-	let mut rng = rand::thread_rng();
+	let mut rng = thread_rng();
 
 	while !headers_are_done || !blocks_are_done {
 		if rng.gen_range(0, 100) == 5 {

@@ -13,24 +13,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_util as util;
 use std::collections::HashSet;
 
 use std::sync::Arc;
 
-use crate::chain::txhashset::BitmapAccumulator;
-use crate::chain::types::NoopAdapter;
-use crate::core::core::hash::Hashed;
-use crate::core::core::pmmr;
-use crate::core::{genesis, global, pow};
-
-use croaring::Bitmap;
 use mwc_chain::pibd_params;
+use mwc_chain::txhashset::BitmapAccumulator;
 use mwc_chain::txhashset::{BitmapChunk, Desegmenter};
+use mwc_chain::types::NoopAdapter;
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::pmmr;
 use mwc_core::core::TxKernel;
-use mwc_util::secp::constants;
+use mwc_core::{genesis, global, pow};
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::secp::constants;
 
 mod chain_test_helper;
 
@@ -52,7 +48,7 @@ fn test_pibd_chain_validation_impl(is_test_chain: bool, src_root_dir: &str) {
 
 		// The original chain we're reading from
 		let src_chain = Arc::new(
-			chain::Chain::init(
+			mwc_chain::Chain::init(
 				0,
 				src_root_dir.into(),
 				dummy_adapter.clone(),
@@ -213,7 +209,7 @@ fn test_pibd_chain_validation_impl(is_test_chain: bool, src_root_dir: &str) {
 #[test]
 #[ignore]
 fn test_pibd_chain_validation_sample() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	// Note there is now a 'test' in mwc_wallet_controller/build_chain
 	// that can be manually tweaked to create a
 	// small test chain with actual transaction data
@@ -229,7 +225,7 @@ fn test_pibd_chain_validation_sample() {
 #[ignore]
 // As above, but run on a real instance of a chain pointed where you like
 fn test_pibd_chain_validation_real() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	// if testing against a real chain, insert location here
 	let src_root_dir = format!("/Users/bay/.mwc/main_orig/chain_data");
 	test_pibd_chain_validation_impl(false, &src_root_dir);

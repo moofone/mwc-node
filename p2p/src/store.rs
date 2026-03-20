@@ -15,13 +15,20 @@
 
 //! Storage implementation for peer data.
 
-use chrono::Utc;
-use num::FromPrimitive;
-use rand::{thread_rng, Rng};
+use mwc_crates::chrono::Utc;
+use mwc_crates::num::FromPrimitive;
+use mwc_crates::rand::{self, thread_rng, Rng};
+use mwc_crates::serde::{self, Deserialize, Serialize};
 use std::ffi::CString;
 
-use crate::mwc_core::ser::{self, DeserializationMode, Readable, Reader, Writeable, Writer};
 use crate::types::{Capabilities, PeerAddr, ReasonForBan};
+use mwc_core::ser::{self, DeserializationMode, Readable, Reader, Writeable, Writer};
+use mwc_core::ser_multiread;
+use mwc_core::ser_multiwrite;
+use mwc_crates::enum_primitive::{
+	enum_from_primitive, enum_from_primitive_impl, enum_from_primitive_impl_ty,
+};
+use mwc_crates::log::{debug, info};
 use mwc_store::{self, option_to_not_found, to_key, Error};
 
 const DB_NAME: &str = "peerV2";
@@ -32,6 +39,7 @@ const PEER_PREFIX: u8 = b'P';
 // Types of messages
 enum_from_primitive! {
 	#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+	#[serde(crate = "serde")]
 	pub enum State {
 		Healthy = 0,
 		Banned = 1,
@@ -41,6 +49,7 @@ enum_from_primitive! {
 
 /// Data stored for any given peer we've encountered.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct PeerData {
 	/// Network address of the peer.
 	pub addr: PeerAddr,

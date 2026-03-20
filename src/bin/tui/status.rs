@@ -15,18 +15,18 @@
 
 //! Basic status view definition
 
-use cursive::direction::Orientation;
-use cursive::traits::Nameable;
-use cursive::view::View;
-use cursive::views::{LinearLayout, ResizedView, TextView};
-use cursive::Cursive;
+use mwc_crates::cursive::direction::Orientation;
+use mwc_crates::cursive::traits::Nameable;
+use mwc_crates::cursive::view::View;
+use mwc_crates::cursive::views::{LinearLayout, ResizedView, TextView};
+use mwc_crates::cursive::Cursive;
 use std::borrow::Cow;
 
 use crate::tui::constants::VIEW_BASIC_STATUS;
 use crate::tui::types::TUIStatusListener;
 
-use crate::chain::SyncStatus;
-use crate::servers::ServerStats;
+use mwc_chain::SyncStatus;
+use mwc_servers::ServerStats;
 
 pub struct TUIStatusView;
 

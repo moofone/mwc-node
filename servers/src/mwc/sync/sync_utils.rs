@@ -16,9 +16,9 @@
 // Normally we would put that into the base class, but rust doesn't support that.
 
 use crate::mwc::sync::sync_peers::SyncPeers;
-use chrono::{DateTime, Duration, Utc};
 use mwc_chain::txhashset::request_lookup::RequestLookup;
 use mwc_chain::{pibd_params, Chain};
+use mwc_crates::chrono::{DateTime, Duration, Utc};
 use mwc_p2p::{Capabilities, Peer, PeerAddr, Peers};
 use std::cmp;
 use std::collections::{HashMap, HashSet, VecDeque};

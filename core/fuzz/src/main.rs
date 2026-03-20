@@ -3,6 +3,7 @@ extern crate mwc_keychain;
 
 use mwc_core::core::{Block, CompactBlock, Transaction};
 use mwc_core::ser;
+use mwc_crates::log::error;
 use std::fs::{self, File};
 use std::path::Path;
 

@@ -19,6 +19,8 @@ use crate::core::hash::Hash;
 use crate::core::pmmr;
 use crate::ser;
 use crate::ser::{PMMRIndexHashable, Readable, Reader, Writeable, Writer};
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
 use util::ToHex;
 
 /// Merkle proof errors.
@@ -34,6 +36,7 @@ pub enum MerkleProofError {
 
 /// A Merkle proof that proves a particular element exists in the MMR.
 #[derive(Serialize, Deserialize, Debug, Eq, PartialEq, Clone, PartialOrd, Ord)]
+#[serde(crate = "serde")]
 pub struct MerkleProof {
 	/// The size of the MMR at the time the proof was created.
 	pub mmr_size: u64,

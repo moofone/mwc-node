@@ -28,12 +28,9 @@ use std::{
 	time,
 };
 
-use fs2::FileExt;
-use walkdir::WalkDir;
+use mwc_crates::fs2::FileExt;
+use mwc_crates::walkdir::WalkDir;
 
-use crate::api;
-use crate::api::TLSConfig;
-use crate::chain::{self, SyncState, SyncStatus};
 use crate::common::adapters::{
 	ChainToPoolAndNetAdapter, NetToChainAdapter, PoolToChainAdapter, PoolToNetAdapter,
 };
@@ -42,52 +39,56 @@ use crate::common::stats::{
 	ChainStats, DiffBlock, DiffStats, PeerStats, ServerStateInfo, ServerStats, TxStats,
 };
 use crate::common::types::{ServerConfig, StratumServerConfig};
-use crate::core::core::hash::{Hashed, ZERO_HASH};
-use crate::core::ser::ProtocolVersion;
-use crate::core::stratum::connections;
-use crate::core::{consensus, genesis, global, pow};
 use crate::mining::stratumserver;
 use crate::mining::test_miner::Miner;
 use crate::mwc::{dandelion_monitor, seed, sync};
-use crate::p2p;
-use crate::pool;
-use crate::util::file::get_first_line;
-use crate::util::StopState;
 use crate::Error;
+use mwc_api::TLSConfig;
+use mwc_chain::{self, SyncState, SyncStatus};
+use mwc_core::core::hash::{Hashed, ZERO_HASH};
+use mwc_core::ser::ProtocolVersion;
+use mwc_core::stratum::connections;
+use mwc_core::{consensus, genesis, global, pow};
+use mwc_util::file::get_first_line;
+use mwc_util::StopState;
 use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::Ordering;
 
 use crate::mwc::sync::sync_manager::SyncManager;
-#[cfg(feature = "libp2p")]
-use crate::p2p::libp2p_connection;
-#[cfg(feature = "libp2p")]
-use chrono::Utc;
 use mwc_api::Router;
 use mwc_core::consensus::HeaderDifficultyInfo;
 use mwc_core::core::hash::Hash;
 #[cfg(feature = "libp2p")]
 use mwc_core::core::TxKernel;
+#[cfg(feature = "libp2p")]
+use mwc_crates::chrono::Utc;
+use mwc_crates::log::{debug, error, info, warn};
+#[cfg(feature = "libp2p")]
+use mwc_crates::secp::constants::SECRET_KEY_SIZE;
+#[cfg(feature = "libp2p")]
+use mwc_crates::secp::pedersen::Commitment;
+#[cfg(feature = "libp2p")]
+use mwc_crates::tokio;
+#[cfg(feature = "libp2p")]
+use mwc_p2p::libp2p_connection;
 use mwc_p2p::Capabilities;
 #[cfg(feature = "libp2p")]
 use mwc_util::from_hex;
 #[cfg(feature = "libp2p")]
-use mwc_util::secp::constants::SECRET_KEY_SIZE;
-#[cfg(feature = "libp2p")]
-use mwc_util::secp::pedersen::Commitment;
-#[cfg(feature = "libp2p")]
 use std::collections::HashMap;
 
 /// Arcified  thread-safe TransactionPool with type parameters used by server components
-pub type ServerTxPool = Arc<RwLock<pool::TransactionPool<PoolToChainAdapter, PoolToNetAdapter>>>;
+pub type ServerTxPool =
+	Arc<RwLock<mwc_pool::TransactionPool<PoolToChainAdapter, PoolToNetAdapter>>>;
 
 /// Mwc server holding internal structures.
 pub struct Server {
 	/// server config
 	pub config: ServerConfig,
 	/// handle to our network server
-	pub p2p: Arc<p2p::Server>,
+	pub p2p: Arc<mwc_p2p::Server>,
 	/// data store access
-	pub chain: Arc<chain::Chain>,
+	pub chain: Arc<mwc_chain::Chain>,
 	/// in-memory transaction pool
 	pub tx_pool: ServerTxPool,
 	/// Whether we're currently syncing
@@ -147,7 +148,7 @@ impl Server {
 			context_id,
 			config.dandelion_config.clone(),
 		));
-		let tx_pool = Arc::new(RwLock::new(pool::TransactionPool::new(
+		let tx_pool = Arc::new(RwLock::new(mwc_pool::TransactionPool::new(
 			context_id,
 			config.pool_config.clone(),
 			pool_adapter.clone(),
@@ -193,7 +194,7 @@ impl Server {
 		};
 
 		let shared_chain = Arc::new(
-			chain::Chain::init(
+			mwc_chain::Chain::init(
 				context_id,
 				config.db_root.clone(),
 				chain_adapter.clone(),
@@ -230,7 +231,7 @@ impl Server {
 		debug!("Capabilities: {:?}", capabilities);
 
 		let p2p_server = Arc::new(
-			p2p::Server::new(
+			mwc_p2p::Server::new(
 				context_id,
 				&config.db_root,
 				capabilities,
@@ -304,13 +305,13 @@ impl Server {
 
 	/// Start pees discovery p2p peers job
 	pub fn start_discover_peers(&mut self) -> Result<(), Error> {
-		if self.config.p2p_config.seeding_type != p2p::Seeding::Programmatic {
+		if self.config.p2p_config.seeding_type != mwc_p2p::Seeding::Programmatic {
 			let seed_list = match self.config.p2p_config.seeding_type {
-				p2p::Seeding::None => {
+				mwc_p2p::Seeding::None => {
 					warn!("No seed configured, will stay solo until connected to");
 					seed::predefined_seeds(vec![])
 				}
-				p2p::Seeding::List => match &self.config.p2p_config.seeds {
+				mwc_p2p::Seeding::List => match &self.config.p2p_config.seeds {
 					Some(seeds) => seed::predefined_seeds(seeds.peers.clone()),
 					None => {
 						return Err(Error::ServerError(
@@ -318,7 +319,7 @@ impl Server {
 						));
 					}
 				},
-				p2p::Seeding::DNSSeed => seed::default_dns_seeds(self.chain.get_context_id()),
+				mwc_p2p::Seeding::DNSSeed => seed::default_dns_seeds(self.chain.get_context_id()),
 				_ => unreachable!(),
 			};
 
@@ -410,7 +411,7 @@ impl Server {
 		};
 
 		// TODO fix API shutdown and join this thread
-		let api_thread = api::node_apis(
+		let api_thread = mwc_api::node_apis(
 			&self.config.api_http_addr,
 			self.chain.clone(),
 			self.tx_pool.clone(),
@@ -430,7 +431,7 @@ impl Server {
 
 	/// Build router for Lib related API. Note, secrets for all APIs are None
 	pub fn build_api_router_no_secrets(&self) -> Result<Router, Error> {
-		let route = api::build_node_router(
+		let route = mwc_api::build_node_router(
 			self.chain.clone(),
 			self.tx_pool.clone(),
 			self.p2p.peers.clone(),
@@ -472,7 +473,7 @@ impl Server {
 		let libp2p_port = config.libp2p_port;
 		let tor_socks_port = config.tor_config.socks_port;
 		let fee_base = config.pool_config.tx_fee_base;
-		api::set_server_onion_address(&onion_address);
+		mwc_api::set_server_onion_address(&onion_address);
 
 		let clone_shared_chain = shared_chain.clone();
 		let libp2p_topics = config
@@ -720,14 +721,14 @@ impl Server {
 	}
 
 	/// The chain head
-	pub fn head(&self) -> Result<chain::Tip, Error> {
+	pub fn head(&self) -> Result<mwc_chain::Tip, Error> {
 		self.chain
 			.head()
 			.map_err(|e| Error::ServerError(format!("Get chain head error, {}", e)))
 	}
 
 	/// The head of the block header chain
-	pub fn header_head(&self) -> Result<chain::Tip, Error> {
+	pub fn header_head(&self) -> Result<mwc_chain::Tip, Error> {
 		self.chain
 			.header_head()
 			.map_err(|e| Error::ServerError(format!("Get chain header head error, {}", e)))

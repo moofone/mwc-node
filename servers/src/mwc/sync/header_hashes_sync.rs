@@ -12,21 +12,23 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain::{self, pibd_params, SyncState, SyncStatus};
-use crate::core::core::hash::Hashed;
 use crate::mwc::sync::sync_peers::SyncPeers;
 use crate::mwc::sync::sync_utils;
 use crate::mwc::sync::sync_utils::{CachedResponse, SyncRequestResponses, SyncResponse};
-use crate::p2p::{self, Capabilities, Peer};
-use chrono::prelude::{DateTime, Utc};
-use chrono::Duration;
 use mwc_chain::pibd_params::PibdParams;
 use mwc_chain::txhashset::{HeaderHashesDesegmenter, HEADER_HASHES_STUB_TYPE};
+use mwc_chain::{self, pibd_params, SyncState, SyncStatus};
 use mwc_chain::{Chain, Error};
 use mwc_core::core::hash::Hash;
+use mwc_core::core::hash::Hashed;
 use mwc_core::core::{Segment, SegmentType};
+use mwc_crates::chrono::prelude::{DateTime, Utc};
+use mwc_crates::chrono::Duration;
+use mwc_crates::log::error;
+use mwc_crates::rand;
+use mwc_crates::rand::seq::SliceRandom;
+use mwc_p2p::{self, Capabilities, Peer};
 use mwc_p2p::{PeerAddr, ReasonForBan};
-use rand::seq::SliceRandom;
 use std::cmp;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -34,7 +36,7 @@ use std::sync::RwLock;
 
 /// Headers Hash Sync is needed for Fast Headers synchronization
 pub struct HeadersHashSync {
-	chain: Arc<chain::Chain>,
+	chain: Arc<Chain>,
 	// The headers sync data
 	headers_hash_desegmenter: Option<HeaderHashesDesegmenter>,
 
@@ -53,7 +55,7 @@ pub struct HeadersHashSync {
 }
 
 impl HeadersHashSync {
-	pub fn new(chain: Arc<chain::Chain>) -> HeadersHashSync {
+	pub fn new(chain: Arc<Chain>) -> HeadersHashSync {
 		HeadersHashSync {
 			pibd_params: chain.get_pibd_params().clone(),
 			chain: chain.clone(),
@@ -121,7 +123,11 @@ impl HeadersHashSync {
 
 	// At this point we found that all hash download process is failed. Now we need to ban peers that
 	// was commited to headers hash roots. Other banned peers needs to be unbanned
-	pub fn reset_ban_commited_to_hash(&mut self, peers: &Arc<p2p::Peers>, sync_peers: &SyncPeers) {
+	pub fn reset_ban_commited_to_hash(
+		&mut self,
+		peers: &Arc<mwc_p2p::Peers>,
+		sync_peers: &SyncPeers,
+	) {
 		debug_assert!(self.headers_hash_desegmenter.is_some());
 
 		if let Some(headers_hash_desegmenter) = self.headers_hash_desegmenter.as_ref() {
@@ -199,7 +205,7 @@ impl HeadersHashSync {
 	// Full processing, Mutable method
 	pub fn request_impl(
 		&mut self,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<mwc_p2p::Peers>,
 		sync_state: &SyncState,
 		sync_peers: &SyncPeers,
 		best_height: u64,

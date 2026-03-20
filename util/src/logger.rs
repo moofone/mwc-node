@@ -13,24 +13,36 @@
 // limitations under the License.
 
 //! Logging wrapper to be used throughout all crates in the workspace
+use mwc_crates::anyhow;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::log4rs;
+use mwc_crates::tracing;
 use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 
-use backtrace::Backtrace;
-use log::{Level, Record};
-use log4rs::append::console::ConsoleAppender;
-use log4rs::append::file::FileAppender;
-use log4rs::append::rolling_file::{
+use mwc_crates::backtrace::Backtrace;
+use mwc_crates::log::{debug, error, info, trace, warn};
+use mwc_crates::log::{Level, Record};
+use mwc_crates::log4rs::append::console::ConsoleAppender;
+use mwc_crates::log4rs::append::file::FileAppender;
+use mwc_crates::log4rs::append::rolling_file::{
 	policy::compound::roll::fixed_window::FixedWindowRoller,
 	policy::compound::trigger::size::SizeTrigger, policy::compound::CompoundPolicy,
 	RollingFileAppender,
 };
-use log4rs::append::Append;
-use log4rs::config::{Appender, Config, Root};
-use log4rs::encode::pattern::PatternEncoder;
-use log4rs::encode::writer::simple::SimpleWriter;
-use log4rs::encode::Encode;
-use log4rs::filter::{threshold::ThresholdFilter, Filter, Response};
+use mwc_crates::log4rs::append::Append;
+use mwc_crates::log4rs::config::{Appender, Config, Root};
+use mwc_crates::log4rs::encode::pattern::PatternEncoder;
+use mwc_crates::log4rs::encode::writer::simple::SimpleWriter;
+use mwc_crates::log4rs::encode::Encode;
+use mwc_crates::log4rs::filter::{threshold::ThresholdFilter, Filter, Response};
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::tracing::field::{Field, Visit};
+use mwc_crates::tracing::Event;
+use mwc_crates::tracing_subscriber;
+use mwc_crates::tracing_subscriber::layer::SubscriberExt;
+use mwc_crates::tracing_subscriber::registry::LookupSpan;
+use mwc_crates::tracing_subscriber::Layer;
 use std::collections::VecDeque;
 use std::fmt::{Debug, Formatter};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,11 +50,6 @@ use std::sync::mpsc;
 use std::sync::mpsc::SyncSender;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{panic, thread};
-use tracing::field::{Field, Visit};
-use tracing::Event;
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::registry::LookupSpan;
-use tracing_subscriber::Layer;
 
 lazy_static! {
 	/// Flag to observe whether logging was explicitly initialised (don't output otherwise)
@@ -66,6 +73,7 @@ const DEFAULT_ROTATE_LOG_FILES: u32 = 32 as u32;
 
 /// Log Entry
 #[derive(Clone, Serialize, Debug)]
+#[serde(crate = "serde")]
 pub struct LogEntry {
 	/// The log message
 	pub log: String,
@@ -75,6 +83,7 @@ pub struct LogEntry {
 
 /// Log entry for the buffer based logging
 #[derive(Clone, Serialize, Debug)]
+#[serde(crate = "serde")]
 pub struct LogBufferedEntry {
 	/// The log message
 	pub log_entry: LogEntry,
@@ -95,6 +104,7 @@ pub struct LogBuffer {
 
 /// Logging config
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub struct LoggingConfig {
 	/// whether to log to stdout
 	pub log_to_stdout: bool,

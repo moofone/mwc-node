@@ -15,10 +15,13 @@
 
 //! High level JSON/HTTP client API
 
-use crate::core::global;
 use crate::rest::Error;
-use crate::util::to_base64;
-use serde_json::Value;
+use mwc_core::global;
+use mwc_crates::log::debug;
+use mwc_crates::serde_json;
+use mwc_crates::serde_json::Value;
+use mwc_crates::ureq;
+use mwc_util::to_base64;
 use std::time::Duration;
 
 #[derive(Clone)]

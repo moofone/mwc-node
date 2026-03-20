@@ -23,8 +23,9 @@ use crate::libtx::{
 	proof::{self, ProofBuild},
 };
 use keychain::{Identifier, Keychain, SwitchCommitmentType};
-use util::secp;
-use util::secp::Secp256k1;
+use mwc_crates::log::trace;
+use mwc_crates::secp;
+use mwc_crates::secp::Secp256k1;
 
 /// output a reward output
 pub fn output<K, B>(

@@ -13,20 +13,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain;
-use crate::core::core::hash::Hashed;
-use crate::core::core::merkle_proof::MerkleProof;
-use crate::core::core::{FeeFields, KernelFeatures, TxKernel};
-use crate::core::{core, ser};
-use crate::p2p;
-use crate::util::secp::pedersen;
-use crate::util::{self, ToHex};
 use mwc_core::core::hash::Hash;
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::merkle_proof::MerkleProof;
+use mwc_core::core::{FeeFields, KernelFeatures, TxKernel};
+use mwc_core::{core, ser};
+use mwc_crates::secp;
+use mwc_crates::secp::pedersen;
+use mwc_crates::serde::de::MapAccess;
+use mwc_crates::serde::ser::SerializeStruct;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::serde_json;
 #[cfg(feature = "libp2p")]
 use mwc_p2p::libp2p_connection;
-use serde;
-use serde::de::MapAccess;
-use serde::ser::SerializeStruct;
+use mwc_util::{self, ToHex};
 use std::fmt;
 
 macro_rules! no_dup {
@@ -39,6 +39,7 @@ macro_rules! no_dup {
 
 /// API Version Information
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
 pub struct Version {
 	/// Current node API Version (api crate version)
 	pub node_version: String,
@@ -48,6 +49,7 @@ pub struct Version {
 
 /// The state of the current fork tip
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
 pub struct Tip {
 	/// Height of the tip (max height of the fork)
 	pub height: u64,
@@ -60,7 +62,7 @@ pub struct Tip {
 }
 
 impl Tip {
-	pub fn from_tip(tip: chain::Tip) -> Tip {
+	pub fn from_tip(tip: mwc_chain::Tip) -> Tip {
 		Tip {
 			height: tip.height,
 			last_block_pushed: tip.last_block_h.to_hex(),
@@ -72,6 +74,7 @@ impl Tip {
 
 /// Status page containing different server information
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
 pub struct Status {
 	// The protocol version
 	pub protocol_version: u32,
@@ -90,14 +93,14 @@ pub struct Status {
 
 impl Status {
 	pub fn from_tip_and_peers(
-		current_tip: chain::Tip,
+		current_tip: mwc_chain::Tip,
 		connections: u32,
 		sync_status: String,
 		sync_info: Option<serde_json::Value>,
 	) -> Status {
 		Status {
 			protocol_version: ser::ProtocolVersion::local().into(),
-			user_agent: p2p::msg::USER_AGENT.to_string(),
+			user_agent: mwc_p2p::msg::USER_AGENT.to_string(),
 			connections: connections,
 			tip: Tip::from_tip(current_tip),
 			sync_status,
@@ -108,6 +111,7 @@ impl Status {
 
 /// TxHashSet
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
 pub struct TxHashSet {
 	/// Output Root Hash
 	pub output_root_hash: String,
@@ -121,7 +125,7 @@ impl TxHashSet {
 	/// A TxHashSet in the context of the api is simply the collection of PMMR roots.
 	/// We can obtain these in a lightweight way by reading them from the head of the chain.
 	/// We will have validated the roots on this header against the roots of the txhashset.
-	pub fn from_head(chain: &chain::Chain) -> Result<TxHashSet, chain::Error> {
+	pub fn from_head(chain: &mwc_chain::Chain) -> Result<TxHashSet, mwc_chain::Error> {
 		let header = chain.head_header()?;
 		Ok(TxHashSet {
 			output_root_hash: header.output_root.to_hex(),
@@ -134,13 +138,14 @@ impl TxHashSet {
 /// Wrapper around a list of txhashset nodes, so it can be
 /// presented properly via json
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
 pub struct TxHashSetNode {
 	// The hash
 	pub hash: String,
 }
 
 impl TxHashSetNode {
-	pub fn get_last_n_output(chain: &chain::Chain, distance: u64) -> Vec<TxHashSetNode> {
+	pub fn get_last_n_output(chain: &mwc_chain::Chain, distance: u64) -> Vec<TxHashSetNode> {
 		let mut return_vec = Vec::new();
 		let last_n = chain.get_last_n_output(distance);
 		for x in last_n {
@@ -149,7 +154,7 @@ impl TxHashSetNode {
 		return_vec
 	}
 
-	pub fn get_last_n_rangeproof(chain: &chain::Chain, distance: u64) -> Vec<TxHashSetNode> {
+	pub fn get_last_n_rangeproof(chain: &mwc_chain::Chain, distance: u64) -> Vec<TxHashSetNode> {
 		let mut return_vec = Vec::new();
 		let last_n = chain.get_last_n_rangeproof(distance);
 		for elem in last_n {
@@ -160,7 +165,7 @@ impl TxHashSetNode {
 		return_vec
 	}
 
-	pub fn get_last_n_kernel(chain: &chain::Chain, distance: u64) -> Vec<TxHashSetNode> {
+	pub fn get_last_n_kernel(chain: &mwc_chain::Chain, distance: u64) -> Vec<TxHashSetNode> {
 		let mut return_vec = Vec::new();
 		let last_n = chain.get_last_n_kernel(distance);
 		for elem in last_n {
@@ -173,12 +178,14 @@ impl TxHashSetNode {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub enum OutputType {
 	Coinbase,
 	Transaction,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct Output {
 	/// The output commitment representing the amount
 	pub commit: PrintableCommitment,
@@ -251,7 +258,7 @@ impl<'de> serde::de::Visitor<'de> for PrintableCommitmentVisitor {
 		E: serde::de::Error,
 	{
 		Ok(PrintableCommitment {
-			commit: pedersen::Commitment::from_vec(util::from_hex(v).map_err(|e| {
+			commit: pedersen::Commitment::from_vec(mwc_util::from_hex(v).map_err(|e| {
 				serde::de::Error::custom(format!(
 					"Unable to parse pedersen Commitment {}, {}",
 					v, e
@@ -286,11 +293,11 @@ pub struct OutputPrintable {
 impl OutputPrintable {
 	pub fn from_output(
 		output: &core::Output,
-		chain: &chain::Chain,
+		chain: &mwc_chain::Chain,
 		block_header: Option<&core::BlockHeader>,
 		include_proof: bool,
 		include_merkle_proof: bool,
-	) -> Result<OutputPrintable, chain::Error> {
+	) -> Result<OutputPrintable, mwc_chain::Error> {
 		let output_type = if output.is_coinbase() {
 			OutputType::Coinbase
 		} else {
@@ -337,7 +344,9 @@ impl OutputPrintable {
 			proof_hash: output
 				.proof
 				.hash()
-				.map_err(|e| chain::Error::Other(format!("RangeProof hash build error, {}", e)))?
+				.map_err(|e| {
+					mwc_chain::Error::Other(format!("RangeProof hash build error, {}", e))
+				})?
 				.to_hex(),
 			block_height,
 			merkle_proof,
@@ -355,11 +364,11 @@ impl OutputPrintable {
 			.clone()
 			.ok_or_else(|| ser::Error::HexError("output range_proof missing".to_string()))?;
 
-		let p_vec = util::from_hex(&proof_str).map_err(|e| {
+		let p_vec = mwc_util::from_hex(&proof_str).map_err(|e| {
 			ser::Error::HexError(format!("Unable to parse range_proof {}, {}", proof_str, e))
 		})?;
-		let mut p_bytes = [0; util::secp::constants::MAX_PROOF_SIZE];
-		p_bytes.clone_from_slice(&p_vec[..util::secp::constants::MAX_PROOF_SIZE]);
+		let mut p_bytes = [0; secp::constants::MAX_PROOF_SIZE];
+		p_bytes.clone_from_slice(&p_vec[..secp::constants::MAX_PROOF_SIZE]);
 		Ok(pedersen::RangeProof {
 			proof: p_bytes,
 			plen: p_bytes.len(),
@@ -394,6 +403,7 @@ impl<'de> serde::de::Deserialize<'de> for OutputPrintable {
 		D: serde::de::Deserializer<'de>,
 	{
 		#[derive(Deserialize)]
+		#[serde(crate = "serde")]
 		#[serde(field_identifier, rename_all = "snake_case")]
 		enum Field {
 			OutputType,
@@ -438,7 +448,7 @@ impl<'de> serde::de::Deserialize<'de> for OutputPrintable {
 							no_dup!(commit);
 
 							let val: String = map.next_value()?;
-							let vec = util::from_hex(&val).map_err(|e| {
+							let vec = mwc_util::from_hex(&val).map_err(|e| {
 								serde::de::Error::custom(format!(
 									"Unable to parse commit {}, {}",
 									val, e
@@ -533,6 +543,7 @@ impl<'de> serde::de::Deserialize<'de> for OutputPrintable {
 
 // Printable representation of a block
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct TxKernelPrintable {
 	pub features: String,
 	pub fee_shift: u8, // Keeping fee_shift for backward compability. Wallets of older are expecting that. Value must be 0
@@ -569,6 +580,7 @@ impl TxKernelPrintable {
 
 // Just the information required for wallet reconstruction
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct BlockHeaderDifficultyInfo {
 	// Hash
 	pub hash: String,
@@ -589,6 +601,7 @@ impl BlockHeaderDifficultyInfo {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct BlockHeaderPrintable {
 	// Hash
 	pub hash: String,
@@ -652,6 +665,7 @@ impl BlockHeaderPrintable {
 
 // Printable representation of a block
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct BlockPrintable {
 	/// The block header
 	pub header: BlockHeaderPrintable,
@@ -666,10 +680,10 @@ pub struct BlockPrintable {
 impl BlockPrintable {
 	pub fn from_block(
 		block: &core::Block,
-		chain: &chain::Chain,
+		chain: &mwc_chain::Chain,
 		include_proof: bool,
 		include_merkle_proof: bool,
-	) -> Result<BlockPrintable, chain::Error> {
+	) -> Result<BlockPrintable, mwc_chain::Error> {
 		let inputs: Vec<_> = block.inputs().into();
 		let inputs = inputs.iter().map(|x| x.commitment().to_hex()).collect();
 		let outputs = block
@@ -701,6 +715,7 @@ impl BlockPrintable {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct CompactBlockPrintable {
 	/// The block header
 	pub header: BlockHeaderPrintable,
@@ -717,12 +732,11 @@ impl CompactBlockPrintable {
 	/// api response
 	pub fn from_compact_block(
 		cb: &core::CompactBlock,
-		chain: &chain::Chain,
-	) -> Result<CompactBlockPrintable, chain::Error> {
-		let block =
-			chain.get_block(&cb.hash().map_err(|e| {
-				chain::Error::Other(format!("CompactBlock hash build error, {}", e))
-			})?)?;
+		chain: &mwc_chain::Chain,
+	) -> Result<CompactBlockPrintable, mwc_chain::Error> {
+		let block = chain.get_block(&cb.hash().map_err(|e| {
+			mwc_chain::Error::Other(format!("CompactBlock hash build error, {}", e))
+		})?)?;
 		let out_full = cb
 			.out_full()
 			.iter()
@@ -745,6 +759,7 @@ impl CompactBlockPrintable {
 // For wallet reconstruction, include the header info along with the
 // transactions in the block
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct BlockOutputs {
 	/// The block header
 	pub header: BlockHeaderDifficultyInfo,
@@ -755,6 +770,7 @@ pub struct BlockOutputs {
 // For traversing all outputs in the UTXO set
 // transactions in the block
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct OutputListing {
 	/// The last available output index
 	pub highest_index: u64,
@@ -766,6 +782,7 @@ pub struct OutputListing {
 
 // For traversing a set of all available blocks
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct BlockListing {
 	/// The last height retrieved
 	pub last_retrieved_height: u64,
@@ -774,6 +791,7 @@ pub struct BlockListing {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct LocatedTxKernel {
 	pub tx_kernel: TxKernel,
 	pub height: u64,
@@ -781,6 +799,7 @@ pub struct LocatedTxKernel {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct PoolInfo {
 	/// Size of the pool
 	pub pool_size: usize,
@@ -790,6 +809,7 @@ pub struct PoolInfo {
 /// There are libp2p peers node  is connected to and node peers with tor addresses
 /// libp2p peers are preferable, nodes wit tor addresses can be used to expand the network
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct Libp2pPeers {
 	/// Libp2p peers
 	pub libp2p_peers: Vec<String>,
@@ -799,6 +819,7 @@ pub struct Libp2pPeers {
 
 /// Libp2p message from this node
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(crate = "serde")]
 pub struct Libp2pMessages {
 	/// Libp2p peers
 	pub current_time: i64,
@@ -810,7 +831,6 @@ pub struct Libp2pMessages {
 #[cfg(test)]
 mod test {
 	use super::*;
-	use serde_json;
 
 	#[test]
 	fn serialize_output_printable() {

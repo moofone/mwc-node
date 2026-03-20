@@ -13,27 +13,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use self::chain::types::{NoopAdapter, Tip};
-use self::chain::Chain;
-use self::core::core::hash::Hashed;
-use self::core::core::{
+use mwc_chain::types::{NoopAdapter, Tip};
+use mwc_chain::Chain;
+use mwc_chain::{BlockStatus, ChainAdapter, Options};
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::{
 	block, transaction, Block, BlockHeader, KernelFeatures, Output, OutputFeatures, Transaction,
 };
-use self::core::global::ChainTypes;
-use self::core::libtx::build::{self, Append};
-use self::core::libtx::proof::{self, ProofBuild};
-use self::core::libtx::{self, Error, ProofBuilder};
-use self::core::pow::Difficulty;
-use self::core::{consensus, global, pow};
-use self::keychain::{
+use mwc_core::global::ChainTypes;
+use mwc_core::libtx::build::{self, Append};
+use mwc_core::libtx::proof::{self, ProofBuild};
+use mwc_core::libtx::{self, Error, ProofBuilder};
+use mwc_core::pow::Difficulty;
+use mwc_core::{consensus, global, pow};
+use mwc_crates::chrono::Duration;
+use mwc_crates::secp;
+use mwc_keychain::{
 	BlindSum, ExtKeychain, ExtKeychainPath, Identifier, Keychain, SwitchCommitmentType,
 };
-use chrono::Duration;
-use mwc_chain as chain;
-use mwc_chain::{BlockStatus, ChainAdapter, Options};
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_util as util;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::RwLock;
@@ -61,9 +58,9 @@ impl ChainAdapter for StatusAdapter {
 
 /// Creates a `Chain` instance with `StatusAdapter` attached to it.
 fn setup_with_status_adapter(dir_name: &str, genesis: Block, adapter: Arc<StatusAdapter>) -> Chain {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	clean_output_dir(dir_name);
-	let chain = chain::Chain::init(
+	let chain = Chain::init(
 		0,
 		dir_name.to_string(),
 		adapter,
@@ -98,14 +95,14 @@ fn mine_short_chain() {
 // Convenience wrapper for processing a full block on the test chain.
 fn process_header(chain: &Chain, header: &BlockHeader) {
 	chain
-		.process_block_header(header, chain::Options::SKIP_POW)
+		.process_block_header(header, Options::SKIP_POW)
 		.unwrap();
 }
 
 // Convenience wrapper for processing a block header on the test chain.
 fn process_block(chain: &Chain, block: &Block) {
 	chain
-		.process_block(block.clone(), chain::Options::SKIP_POW)
+		.process_block(block.clone(), Options::SKIP_POW)
 		.unwrap();
 }
 
@@ -374,7 +371,7 @@ fn mine_reorg() {
 		for n in 1..=NUM_BLOCKS_MAIN {
 			let b = prepare_block(&kc, &prev, &chain, n);
 			prev = b.header.clone();
-			chain.process_block(b, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(b, Options::SKIP_POW).unwrap();
 		}
 
 		let head = chain.head().unwrap();
@@ -390,7 +387,7 @@ fn mine_reorg() {
 			.unwrap();
 		let b = prepare_block(&kc, &fork_head, &chain, reorg_difficulty);
 		let reorg_head = b.header.clone();
-		chain.process_block(b, chain::Options::SKIP_POW).unwrap();
+		chain.process_block(b, Options::SKIP_POW).unwrap();
 
 		// Check that reorg is correctly reported in block status
 		let fork_point = chain.get_header_by_height(1).unwrap();
@@ -425,7 +422,7 @@ fn mine_forks() {
 		// add a first block to not fork genesis
 		let prev = chain.head_header().unwrap();
 		let b = prepare_block(&kc, &prev, &chain, 2);
-		chain.process_block(b, chain::Options::SKIP_POW).unwrap();
+		chain.process_block(b, Options::SKIP_POW).unwrap();
 
 		// mine and add a few blocks
 
@@ -436,7 +433,7 @@ fn mine_forks() {
 
 			// process the first block to extend the chain
 			let bhash = b1.hash().unwrap();
-			chain.process_block(b1, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(b1, Options::SKIP_POW).unwrap();
 
 			// checking our new head
 			let head = chain.head().unwrap();
@@ -449,7 +446,7 @@ fn mine_forks() {
 
 			// process the 2nd block to build a fork with more work
 			let bhash = b2.hash().unwrap();
-			chain.process_block(b2, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(b2, Options::SKIP_POW).unwrap();
 
 			// checking head switch
 			let head = chain.head().unwrap();
@@ -475,7 +472,7 @@ fn mine_losing_fork() {
 		let prev = chain.head_header().unwrap();
 		let b1 = prepare_block(&kc, &prev, &chain, 2);
 		let b1head = b1.header.clone();
-		chain.process_block(b1, chain::Options::SKIP_POW).unwrap();
+		chain.process_block(b1, Options::SKIP_POW).unwrap();
 
 		// prepare the 2 successor, sibling blocks, one with lower diff
 		let b2 = prepare_block(&kc, &b1head, &chain, 4);
@@ -484,19 +481,17 @@ fn mine_losing_fork() {
 
 		// add higher difficulty first, prepare its successor, then fork
 		// with lower diff
-		chain.process_block(b2, chain::Options::SKIP_POW).unwrap();
+		chain.process_block(b2, Options::SKIP_POW).unwrap();
 		assert_eq!(
 			chain.head_header().unwrap().hash().unwrap(),
 			b2head.hash().unwrap()
 		);
 		let b3 = prepare_block(&kc, &b2head, &chain, 5);
-		chain
-			.process_block(bfork, chain::Options::SKIP_POW)
-			.unwrap();
+		chain.process_block(bfork, Options::SKIP_POW).unwrap();
 
 		// adding the successor
 		let b3head = b3.header.clone();
-		chain.process_block(b3, chain::Options::SKIP_POW).unwrap();
+		chain.process_block(b3, Options::SKIP_POW).unwrap();
 		assert_eq!(
 			chain.head_header().unwrap().hash().unwrap(),
 			b3head.hash().unwrap()
@@ -525,7 +520,7 @@ fn longer_fork() {
 		for n in 0..10 {
 			let b = prepare_block(&kc, &prev, &chain, 2 * n + 2);
 			prev = b.header.clone();
-			chain.process_block(b, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(b, Options::SKIP_POW).unwrap();
 		}
 
 		let forked_block = chain.get_header_by_height(5).unwrap();
@@ -538,7 +533,7 @@ fn longer_fork() {
 		for n in 0..7 {
 			let b = prepare_block(&kc, &prev, &chain, 2 * n + 11);
 			prev = b.header.clone();
-			chain.process_block(b, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(b, Options::SKIP_POW).unwrap();
 		}
 
 		let new_head = prev;
@@ -556,7 +551,7 @@ fn longer_fork() {
 fn spend_rewind_spend() {
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	let chain_dir = ".mwc_spend_rewind_spend";
 	clean_output_dir(chain_dir);
 
@@ -573,15 +568,13 @@ fn spend_rewind_spend() {
 		let b = prepare_block_key_idx(&kc, &head, &chain, 2, 1);
 		assert!(b.outputs()[0].is_coinbase());
 		head = b.header.clone();
-		chain
-			.process_block(b.clone(), chain::Options::SKIP_POW)
-			.unwrap();
+		chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
 
 		// now mine three further blocks
 		for n in 3..6 {
 			let b = prepare_block(&kc, &head, &chain, n);
 			head = b.header.clone();
-			chain.process_block(b, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(b, Options::SKIP_POW).unwrap();
 		}
 
 		// Make a note of this header as we will rewind back to here later.
@@ -605,25 +598,21 @@ fn spend_rewind_spend() {
 
 		let b = prepare_block_tx(&kc, &head, &chain, 6, &[tx1.clone()]);
 		head = b.header.clone();
-		chain
-			.process_block(b.clone(), chain::Options::SKIP_POW)
-			.unwrap();
+		chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
 		chain.validate(false).unwrap();
 
 		// Now mine another block, reusing the private key for the coinbase we just spent.
 		{
 			let b = prepare_block_key_idx(&kc, &head, &chain, 7, 1);
 			//due to recent change of checking output against spent output, this process will fail.
-			assert!(chain.process_block(b, chain::Options::SKIP_POW).is_err());
+			assert!(chain.process_block(b, Options::SKIP_POW).is_err());
 		}
 
 		// Now mine a competing block also spending the same coinbase output from earlier.
 		// Rewind back prior to the tx that spends it to "unspend" it.
 		{
 			let b = prepare_block_tx(&kc, &rewind_to, &chain, 6, &[tx1]);
-			chain
-				.process_block(b.clone(), chain::Options::SKIP_POW)
-				.unwrap();
+			chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
 			chain.validate(false).unwrap();
 		}
 	}
@@ -636,7 +625,7 @@ fn spend_in_fork_and_compact() {
 	clean_output_dir(".mwc6");
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	{
 		let chain = init_chain(".mwc6", pow::mine_genesis_block(0).unwrap());
 		let prev = chain.head_header().unwrap();
@@ -650,9 +639,7 @@ fn spend_in_fork_and_compact() {
 		let b = prepare_block(&kc, &fork_head, &chain, 2);
 		assert!(b.outputs()[0].is_coinbase());
 		fork_head = b.header.clone();
-		chain
-			.process_block(b.clone(), chain::Options::SKIP_POW)
-			.unwrap();
+		chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
 
 		//only mine 2 blocks because from height 6 it will be header version 3 and it
 		//will trigger replay attack check.
@@ -660,7 +647,7 @@ fn spend_in_fork_and_compact() {
 			//only mine 2 blocks because from height 6 it will be header version 3 and it
 			let b = prepare_block(&kc, &fork_head, &chain, n);
 			fork_head = b.header.clone();
-			chain.process_block(b, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(b, Options::SKIP_POW).unwrap();
 		}
 
 		// Check the height of the "fork block".
@@ -687,7 +674,7 @@ fn spend_in_fork_and_compact() {
 		let next = prepare_block_tx(&kc, &fork_head, &chain, 7, &[tx1.clone()]);
 		let prev_main = next.header.clone();
 		chain
-			.process_block(next.clone(), chain::Options::SKIP_POW)
+			.process_block(next.clone(), Options::SKIP_POW)
 			.unwrap();
 		chain.validate(false).unwrap();
 
@@ -704,7 +691,7 @@ fn spend_in_fork_and_compact() {
 
 		let next = prepare_block_tx(&kc, &prev_main, &chain, 9, &[tx2.clone()]);
 		let prev_main = next.header.clone();
-		chain.process_block(next, chain::Options::SKIP_POW).unwrap();
+		chain.process_block(next, Options::SKIP_POW).unwrap();
 
 		// Full chain validation for completeness.
 		chain.validate(false).unwrap();
@@ -724,13 +711,11 @@ fn spend_in_fork_and_compact() {
 		// mine 2 forked blocks from the first
 		let fork = prepare_block_tx(&kc, &fork_head, &chain, 6, &[tx1.clone()]);
 		let prev_fork = fork.header.clone();
-		chain.process_block(fork, chain::Options::SKIP_POW).unwrap();
+		chain.process_block(fork, Options::SKIP_POW).unwrap();
 
 		let fork_next = prepare_block_tx(&kc, &prev_fork, &chain, 8, &[tx2.clone()]);
 		let prev_fork = fork_next.header.clone();
-		chain
-			.process_block(fork_next, chain::Options::SKIP_POW)
-			.unwrap();
+		chain.process_block(fork_next, Options::SKIP_POW).unwrap();
 
 		chain.validate(false).unwrap();
 
@@ -750,9 +735,7 @@ fn spend_in_fork_and_compact() {
 		// make the fork win
 		let fork_next = prepare_block(&kc, &prev_fork, &chain, 10);
 		let prev_fork = fork_next.header.clone();
-		chain
-			.process_block(fork_next, chain::Options::SKIP_POW)
-			.unwrap();
+		chain.process_block(fork_next, Options::SKIP_POW).unwrap();
 		chain.validate(false).unwrap();
 
 		// check state
@@ -773,7 +756,7 @@ fn spend_in_fork_and_compact() {
 		for n in 0..20 {
 			let next = prepare_block(&kc, &prev, &chain, 11 + n);
 			prev = next.header.clone();
-			chain.process_block(next, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(next, Options::SKIP_POW).unwrap();
 		}
 
 		chain.validate(false).unwrap();
@@ -794,7 +777,7 @@ fn output_header_mappings() {
 	clean_output_dir(".mwc_header_for_output");
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	{
 		clean_output_dir(".mwc_header_for_output");
 		let chain = init_chain(
@@ -829,7 +812,7 @@ fn output_header_mappings() {
 			)
 			.unwrap();
 			reward_outputs.push(reward.0.clone());
-			let mut b = core::core::Block::new(
+			let mut b = Block::new(
 				0,
 				&prev,
 				&[],
@@ -859,7 +842,7 @@ fn output_header_mappings() {
 			.unwrap();
 			b.header.pow.proof.edge_bits = edge_bits;
 
-			chain.process_block(b, chain::Options::MINE).unwrap();
+			chain.process_block(b, Options::MINE).unwrap();
 
 			let header_for_output = chain
 				.get_header_for_output(reward_outputs[n - 1].commitment())
@@ -930,7 +913,7 @@ fn test_overflow_cached_rangeproof() {
 	clean_output_dir(".mwc_overflow");
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	{
 		let chain = init_chain(".mwc_overflow", pow::mine_genesis_block(0).unwrap());
 		let prev = chain.head_header().unwrap();
@@ -945,15 +928,13 @@ fn test_overflow_cached_rangeproof() {
 
 		assert!(b.outputs()[0].is_coinbase());
 		head = b.header.clone();
-		chain
-			.process_block(b.clone(), chain::Options::SKIP_POW)
-			.unwrap();
+		chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
 
 		// now mine three further blocks
 		for n in 3..6 {
 			let b = prepare_block(&kc, &head, &chain, n);
 			head = b.header.clone();
-			chain.process_block(b, chain::Options::SKIP_POW).unwrap();
+			chain.process_block(b, Options::SKIP_POW).unwrap();
 		}
 
 		// create a few keys for use in txns
@@ -990,7 +971,7 @@ fn test_overflow_cached_rangeproof() {
 		let next = prepare_block_tx(&kc, &head, &chain, 7, &[tx1.clone()]);
 		let prev_main = next.header.clone();
 		chain
-			.process_block(next.clone(), chain::Options::SKIP_POW)
+			.process_block(next.clone(), Options::SKIP_POW)
 			.unwrap();
 		chain.validate(false).unwrap();
 
@@ -1027,12 +1008,12 @@ fn test_overflow_cached_rangeproof() {
 		let next = prepare_block_tx(&kc, &prev_main, &chain, 8, &[tx2.clone()]);
 		// process_block fails with verifier_cache disabled or with correct verifier_cache
 		// implementations
-		let res = chain.process_block(next, chain::Options::SKIP_POW);
+		let res = chain.process_block(next, Options::SKIP_POW);
 
 		assert_eq!(
 			res.unwrap_err(),
-			chain::Error::Block(block::Error::Transaction(transaction::Error::Secp(
-				util::secp::Error::InvalidRangeProof
+			mwc_chain::Error::Block(block::Error::Transaction(transaction::Error::Secp(
+				secp::Error::InvalidRangeProof
 			)))
 		);
 	}
@@ -1121,11 +1102,10 @@ where
 		kc.secp(),
 	)
 	.unwrap();
-	let mut b =
-		match core::core::Block::new(0, prev, txs, Difficulty::from_num(diff), reward, kc.secp()) {
-			Err(e) => panic!("{:?}", e),
-			Ok(b) => b,
-		};
+	let mut b = match Block::new(0, prev, txs, Difficulty::from_num(diff), reward, kc.secp()) {
+		Err(e) => panic!("{:?}", e),
+		Ok(b) => b,
+	};
 	b.header.timestamp = prev.timestamp + Duration::seconds(60);
 	b.header.pow.total_difficulty = prev.total_difficulty() + Difficulty::from_num(diff);
 	b.header.pow.proof = pow::Proof::random(0, proof_size);
@@ -1138,7 +1118,7 @@ fn actual_diff_iter_output() {
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	let genesis_block = pow::mine_genesis_block(0).unwrap();
-	let chain = chain::Chain::init(
+	let chain = Chain::init(
 		0,
 		"../.mwc".to_string(),
 		Arc::new(NoopAdapter {}),

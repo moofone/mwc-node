@@ -15,16 +15,17 @@
 
 //! Generation of the various necessary segments requested during PIBD.
 
-use crate::core::core::hash::Hash;
-use crate::core::core::pmmr::ReadablePMMR;
-use crate::core::core::{BlockHeader, OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
 use crate::error::Error;
 use crate::pibd_params;
 use crate::txhashset::{BitmapAccumulator, BitmapChunk, TxHashSet};
-use crate::util::secp::pedersen::RangeProof;
-use croaring::Bitmap;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::pmmr::ReadablePMMR;
 use mwc_core::core::pmmr::{ReadonlyPMMR, VecBackend};
-use mwc_util::secp::constants;
+use mwc_core::core::{BlockHeader, OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::log::debug;
+use mwc_crates::secp::constants;
+use mwc_crates::secp::pedersen::RangeProof;
 use std::sync::RwLock;
 use std::{sync::Arc, time::Instant};
 

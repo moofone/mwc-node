@@ -15,6 +15,7 @@
 
 //! Build hooks to spit out version+build time info
 
+use mwc_crates::built;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;

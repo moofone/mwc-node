@@ -15,13 +15,16 @@
 
 //! Base types that the block chain pipeline requires.
 
-use chrono::prelude::{DateTime, Utc};
+use mwc_crates::bitflags::bitflags;
+use mwc_crates::chrono::prelude::{DateTime, Utc};
+use mwc_crates::serde::{self, Deserialize, Serialize};
 
-use crate::core::core::hash::{Hash, Hashed, ZERO_HASH};
-use crate::core::core::{Block, BlockHeader};
-use crate::core::pow::Difficulty;
-use crate::core::ser::{self, Readable, Reader, Writeable, Writer};
 use crate::error::Error;
+use mwc_core::core::hash::{Hash, Hashed, ZERO_HASH};
+use mwc_core::core::{Block, BlockHeader};
+use mwc_core::pow::Difficulty;
+use mwc_core::ser::{self, Readable, Reader, Writeable, Writer};
+use mwc_crates::log::{debug, info};
 use std::sync::{RwLock, RwLockWriteGuard};
 
 bitflags! {
@@ -43,6 +46,7 @@ pub const HEADERS_PER_BATCH: u32 = 512;
 
 /// Various status sync can be in, whether it's fast sync or archival.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(crate = "serde")]
 pub enum SyncStatus {
 	/// Initial State (we do not yet know if we are/should be syncing)
 	Initial,
@@ -119,6 +123,7 @@ pub enum SyncStatus {
 
 /// Stats for TxHashsetDownload stage
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(crate = "serde")]
 pub struct TxHashsetDownloadStats {
 	/// when download started
 	pub start_time: DateTime<Utc>,
@@ -353,6 +358,7 @@ impl Writeable for HashHeight {
 /// blocks
 /// for convenience and the total difficulty.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(crate = "serde")]
 pub struct Tip {
 	/// Height of the tip (max height of the fork)
 	pub height: u64,

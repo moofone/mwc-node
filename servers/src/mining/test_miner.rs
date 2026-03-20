@@ -18,25 +18,26 @@
 //! header with its proof-of-work.  Any valid mined blocks are submitted to the
 //! network.
 
-use chrono::prelude::Utc;
+use mwc_crates::chrono::prelude::Utc;
 use std::sync::Arc;
 
-use crate::chain;
 use crate::common::types::StratumServerConfig;
-use crate::core::core::hash::{Hash, Hashed};
-use crate::core::core::{Block, BlockHeader};
-use crate::core::global;
 use crate::mining::mine_block;
-use crate::util::StopState;
 use crate::ServerTxPool;
 use mwc_api::client::HttpClient;
+use mwc_chain;
 use mwc_chain::SyncState;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::{Block, BlockHeader};
+use mwc_core::global;
+use mwc_crates::log::{debug, error, info, trace};
+use mwc_util::StopState;
 use std::thread;
 use std::time::Duration;
 
 pub struct Miner {
 	config: StratumServerConfig,
-	chain: Arc<chain::Chain>,
+	chain: Arc<mwc_chain::Chain>,
 	tx_pool: ServerTxPool,
 	stop_state: Arc<StopState>,
 	sync_state: Arc<SyncState>,
@@ -50,7 +51,7 @@ impl Miner {
 	/// storage.
 	pub fn new(
 		config: StratumServerConfig,
-		chain: Arc<chain::Chain>,
+		chain: Arc<mwc_chain::Chain>,
 		tx_pool: ServerTxPool,
 		stop_state: Arc<StopState>,
 		sync_state: Arc<SyncState>,
@@ -187,7 +188,7 @@ impl Miner {
 					b.hash().unwrap(),
 					b.header.prev_root,
 				);
-				let res = self.chain.process_block(b, chain::Options::MINE);
+				let res = self.chain.process_block(b, mwc_chain::Options::MINE);
 				if let Err(e) = res {
 					error!(
 						"(Server ID: {}) Error validating mined block: {:?}",

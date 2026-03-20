@@ -15,9 +15,8 @@
 
 mod common;
 
-use self::core::core::pmmr::{ReadablePMMR, VecBackend, PMMR};
 use crate::common::TestElem;
-use mwc_core as core;
+use mwc_core::core::pmmr::{ReadablePMMR, VecBackend, PMMR};
 
 #[test]
 fn leaf_pos_and_idx_iter_test() {

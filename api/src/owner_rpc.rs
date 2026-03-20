@@ -16,11 +16,11 @@
 //! JSON-RPC Stub generation for the Owner API
 
 use crate::owner::Owner;
-use crate::p2p::PeerData;
 use crate::rest::Error;
 use crate::types::Status;
-use easy_jsonrpc_mwc;
+use mwc_crates::easy_jsonrpc_mwc;
 use mwc_p2p::types::PeerInfoDisplayLegacy;
+use mwc_p2p::PeerData;
 use std::net::SocketAddr;
 
 /// Public definition used to generate Node jsonrpc api.

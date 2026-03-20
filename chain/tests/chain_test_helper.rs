@@ -13,21 +13,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use self::chain::types::NoopAdapter;
-use self::chain::types::Options;
-use self::chain::Chain;
-use self::core::core::hash::Hashed;
-use self::core::core::Block;
-use self::core::genesis;
-use self::core::global::ChainTypes;
-use self::core::libtx::{self, reward};
-use self::core::{consensus, global, pow};
-use self::keychain::{ExtKeychainPath, Keychain};
-use chrono::Duration;
-use mwc_chain as chain;
-use mwc_core as core;
+use mwc_chain::types::NoopAdapter;
+use mwc_chain::types::Options;
+use mwc_chain::Chain;
 use mwc_core::consensus::HeaderDifficultyInfo;
-use mwc_keychain as keychain;
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::Block;
+use mwc_core::genesis;
+use mwc_core::global::ChainTypes;
+use mwc_core::libtx::{self, reward};
+use mwc_core::{consensus, global, pow};
+use mwc_crates::chrono::Duration;
+use mwc_keychain::{ExtKeychainPath, Keychain};
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::sync::Arc;
@@ -56,7 +53,7 @@ pub fn genesis_block<K>(keychain: &K) -> Block
 where
 	K: Keychain,
 {
-	let key_id = keychain::ExtKeychain::derive_key_id(0, 1, 0, 0, 0).unwrap();
+	let key_id = mwc_keychain::ExtKeychain::derive_key_id(0, 1, 0, 0, 0).unwrap();
 	let reward = reward::output(
 		0,
 		keychain,
@@ -78,7 +75,7 @@ where
 pub fn mine_chain(dir_name: &str, chain_length: u64) -> Chain {
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let keychain = keychain::ExtKeychain::from_random_seed(false).unwrap();
+	let keychain = mwc_keychain::ExtKeychain::from_random_seed(false).unwrap();
 	let genesis = genesis_block(&keychain);
 	let mut chain = init_chain(dir_name, genesis.clone());
 	mine_some_on_top(&mut chain, chain_length, &keychain);
@@ -113,7 +110,7 @@ where
 			keychain.secp(),
 		)
 		.unwrap();
-		let mut b = core::core::Block::new(
+		let mut b = Block::new(
 			0,
 			&prev,
 			&[],

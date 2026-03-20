@@ -21,23 +21,6 @@
 #![deny(unused_mut)]
 #![warn(missing_docs)]
 
-#[macro_use]
-extern crate bitflags;
-
-#[macro_use]
-extern crate enum_primitive;
-
-#[macro_use]
-extern crate serde_derive;
-#[macro_use]
-extern crate log;
-#[macro_use]
-extern crate lazy_static;
-
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_util as util;
-
 mod chain;
 mod error;
 pub mod linked_list;

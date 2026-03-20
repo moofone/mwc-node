@@ -15,9 +15,6 @@
 //! Manages the reconsitution of a headers from segments produced by the
 //! segmenter
 
-use crate::core::core::hash::{Hash, Hashed};
-use crate::core::core::pmmr;
-use crate::core::core::{BlockHeader, Segment};
 use crate::error::Error;
 use crate::pibd_params::PibdParams;
 use crate::txhashset::request_lookup::RequestLookup;
@@ -25,8 +22,12 @@ use crate::txhashset::segments_cache::SegmentsCache;
 use crate::txhashset::{sort_pmmr_hashes_and_leaves, Desegmenter, OrderedHashLeafNode};
 use crate::types::HEADERS_PER_BATCH;
 use crate::{pibd_params, Options};
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::pmmr;
 use mwc_core::core::pmmr::{VecBackend, PMMR};
+use mwc_core::core::{BlockHeader, Segment};
 use mwc_core::core::{SegmentIdentifier, SegmentType};
+use mwc_crates::log::{info, warn};
 use std::cmp;
 use std::collections::BTreeMap;
 use std::sync::Arc;

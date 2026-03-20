@@ -28,11 +28,12 @@ use std::{
 	ops::Range,
 };
 
-use croaring::{Bitmap, Portable};
 use mwc_core::core::pmmr;
+use mwc_crates::croaring::{Bitmap, Portable};
 
-use crate::mwc_core::core::pmmr::{bintree_leftmost, bintree_postorder_height, family};
 use crate::{read_bitmap, save_via_temp_file};
+use mwc_core::core::pmmr::{bintree_leftmost, bintree_postorder_height, family};
+use mwc_crates::log::debug;
 use std::cmp::min;
 
 /// Maintains a list of previously pruned nodes in PMMR, compacting the list as

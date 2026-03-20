@@ -15,10 +15,13 @@
 
 //! libtx specific errors
 use crate::core::transaction;
-use util::secp;
+use mwc_crates::secp;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
 
 /// Lib tx error definition
 #[derive(Clone, Debug, Eq, thiserror::Error, PartialEq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 /// Libwallet error types
 pub enum Error {
 	/// SECP error

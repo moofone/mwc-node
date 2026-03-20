@@ -14,20 +14,20 @@
 // limitations under the License.
 
 use super::utils::w;
-use crate::p2p::types::{PeerAddr, PeerInfoDisplay, ReasonForBan};
-use crate::p2p::{self, PeerData};
 use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::web::*;
-use hyper::{Body, Request, StatusCode};
+use mwc_crates::hyper::{Body, Request, StatusCode};
 use mwc_p2p::types::Direction;
 use mwc_p2p::types::PeerInfoDisplayLegacy;
+use mwc_p2p::types::{PeerAddr, PeerInfoDisplay, ReasonForBan};
 use mwc_p2p::Capabilities;
+use mwc_p2p::{self, PeerData};
 use std::net::SocketAddr;
 use std::sync::Weak;
 
 pub struct PeersAllHandler {
-	pub peers: Weak<p2p::Peers>,
+	pub peers: Weak<mwc_p2p::Peers>,
 }
 
 impl Handler for PeersAllHandler {
@@ -38,7 +38,7 @@ impl Handler for PeersAllHandler {
 }
 
 pub struct PeersConnectedHandler {
-	pub peers: Weak<p2p::Peers>,
+	pub peers: Weak<mwc_p2p::Peers>,
 }
 
 impl PeersConnectedHandler {
@@ -131,7 +131,7 @@ impl Handler for PeersConnectedHandler {
 /// POST /v1/peers/10.12.12.13/ban
 /// POST /v1/peers/10.12.12.13/unban
 pub struct PeerHandler {
-	pub peers: Weak<p2p::Peers>,
+	pub peers: Weak<mwc_p2p::Peers>,
 }
 
 impl PeerHandler {

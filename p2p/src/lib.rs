@@ -21,26 +21,6 @@
 #![deny(non_snake_case)]
 #![deny(unused_mut)]
 
-#[macro_use]
-extern crate bitflags;
-
-#[macro_use]
-extern crate enum_primitive;
-
-#[macro_use]
-extern crate mwc_core;
-use mwc_chain as chain;
-use mwc_util as util;
-
-#[macro_use]
-extern crate serde_derive;
-#[macro_use]
-extern crate log;
-
-#[cfg(feature = "libp2p")]
-#[macro_use]
-extern crate lazy_static;
-
 mod codec;
 mod conn;
 pub mod handshake;
@@ -68,8 +48,6 @@ pub use crate::types::{
 };
 
 pub use listen::listen;
-pub use tor_hsservice;
-pub use tor_proto::client::stream::{DataStream, IncomingStreamRequest};
 
 #[cfg(feature = "libp2p")]
 pub use crate::libp2p_connection::{

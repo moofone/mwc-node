@@ -13,18 +13,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use env_logger;
-use mwc_core as core;
-use mwc_store as store;
+use mwc_crates::chrono::prelude::Utc;
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::env_logger;
+use mwc_crates::filetime;
 
 use std::fs;
 
-use chrono::prelude::Utc;
-use croaring::Bitmap;
-
-use crate::core::core::hash::DefaultHashable;
-use crate::core::core::pmmr::{Backend, ReadablePMMR, PMMR};
-use crate::core::ser::{
+use mwc_core::core::hash::DefaultHashable;
+use mwc_core::core::pmmr::{Backend, ReadablePMMR, PMMR};
+use mwc_core::ser::{
 	Error, PMMRIndexHashable, PMMRable, ProtocolVersion, Readable, Reader, Writeable, Writer,
 };
 
@@ -32,9 +30,14 @@ use crate::core::ser::{
 fn pmmr_leaf_idx_iter() {
 	let (data_dir, elems) = setup("leaf_idx_iter");
 	{
-		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.to_string(), true, ProtocolVersion(1), 0, None)
-				.unwrap();
+		let mut backend = mwc_store::pmmr::PMMRBackend::new(
+			data_dir.to_string(),
+			true,
+			ProtocolVersion(1),
+			0,
+			None,
+		)
+		.unwrap();
 
 		// adding first set of 4 elements and sync
 		let mmr_size = load(0, &elems[0..5], &mut backend);
@@ -57,9 +60,14 @@ fn pmmr_leaf_idx_iter() {
 fn pmmr_append() {
 	let (data_dir, elems) = setup("append");
 	{
-		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.to_string(), false, ProtocolVersion(1), 0, None)
-				.unwrap();
+		let mut backend = mwc_store::pmmr::PMMRBackend::new(
+			data_dir.to_string(),
+			false,
+			ProtocolVersion(1),
+			0,
+			None,
+		)
+		.unwrap();
 
 		// adding first set of 4 elements and sync
 		let mut mmr_size = load(0, &elems[0..4], &mut backend);
@@ -147,9 +155,14 @@ fn pmmr_compact_leaf_sibling() {
 
 	// setup the mmr store with all elements
 	{
-		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.to_string(), true, ProtocolVersion(1), 0, None)
-				.unwrap();
+		let mut backend = mwc_store::pmmr::PMMRBackend::new(
+			data_dir.to_string(),
+			true,
+			ProtocolVersion(1),
+			0,
+			None,
+		)
+		.unwrap();
 		let mmr_size = load(0, &elems[..], &mut backend);
 		backend.sync().unwrap();
 
@@ -224,9 +237,14 @@ fn pmmr_prune_compact() {
 
 	// setup the mmr store with all elements
 	{
-		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.to_string(), true, ProtocolVersion(1), 0, None)
-				.unwrap();
+		let mut backend = mwc_store::pmmr::PMMRBackend::new(
+			data_dir.to_string(),
+			true,
+			ProtocolVersion(1),
+			0,
+			None,
+		)
+		.unwrap();
 		let mmr_size = load(0, &elems[..], &mut backend);
 		backend.sync().unwrap();
 
@@ -276,9 +294,14 @@ fn pmmr_reload() {
 
 	// set everything up with an initial backend
 	{
-		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.to_string(), true, ProtocolVersion(1), 0, None)
-				.unwrap();
+		let mut backend = mwc_store::pmmr::PMMRBackend::new(
+			data_dir.to_string(),
+			true,
+			ProtocolVersion(1),
+			0,
+			None,
+		)
+		.unwrap();
 
 		let mmr_size = load(0, &elems[..], &mut backend);
 
@@ -337,7 +360,7 @@ fn pmmr_reload() {
 		// create a new backend referencing the data files
 		// and check everything still works as expected
 		{
-			let mut backend = store::pmmr::PMMRBackend::new(
+			let mut backend = mwc_store::pmmr::PMMRBackend::new(
 				data_dir.to_string(),
 				true,
 				ProtocolVersion(1),
@@ -385,7 +408,7 @@ fn pmmr_rewind() {
 	let (data_dir, elems) = setup("rewind");
 	{
 		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.clone(), true, ProtocolVersion(1), 0, None)
+			mwc_store::pmmr::PMMRBackend::new(data_dir.clone(), true, ProtocolVersion(1), 0, None)
 				.unwrap();
 
 		// adding elements and keeping the corresponding root
@@ -508,7 +531,7 @@ fn pmmr_compact_single_leaves() {
 	let (data_dir, elems) = setup("compact_single_leaves");
 	{
 		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.clone(), true, ProtocolVersion(1), 0, None)
+			mwc_store::pmmr::PMMRBackend::new(data_dir.clone(), true, ProtocolVersion(1), 0, None)
 				.unwrap();
 		let mmr_size = load(0, &elems[0..5], &mut backend);
 		backend.sync().unwrap();
@@ -544,7 +567,7 @@ fn pmmr_compact_entire_peak() {
 	let (data_dir, elems) = setup("compact_entire_peak");
 	{
 		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.clone(), true, ProtocolVersion(1), 0, None)
+			mwc_store::pmmr::PMMRBackend::new(data_dir.clone(), true, ProtocolVersion(1), 0, None)
 				.unwrap();
 		let mmr_size = load(0, &elems[0..5], &mut backend);
 		backend.sync().unwrap();
@@ -600,9 +623,14 @@ fn pmmr_compact_horizon() {
 
 		let mmr_size;
 		{
-			let mut backend =
-				store::pmmr::PMMRBackend::new(data_dir.clone(), true, ProtocolVersion(1), 0, None)
-					.unwrap();
+			let mut backend = mwc_store::pmmr::PMMRBackend::new(
+				data_dir.clone(),
+				true,
+				ProtocolVersion(1),
+				0,
+				None,
+			)
+			.unwrap();
 			mmr_size = load(0, &elems[..], &mut backend);
 			backend.sync().unwrap();
 
@@ -681,7 +709,7 @@ fn pmmr_compact_horizon() {
 		// recheck stored data
 		{
 			// recreate backend
-			let backend = store::pmmr::PMMRBackend::<TestElem>::new(
+			let backend = mwc_store::pmmr::PMMRBackend::<TestElem>::new(
 				data_dir.to_string(),
 				true,
 				ProtocolVersion(1),
@@ -702,7 +730,7 @@ fn pmmr_compact_horizon() {
 		}
 
 		{
-			let mut backend = store::pmmr::PMMRBackend::<TestElem>::new(
+			let mut backend = mwc_store::pmmr::PMMRBackend::<TestElem>::new(
 				data_dir.to_string(),
 				true,
 				ProtocolVersion(1),
@@ -725,7 +753,7 @@ fn pmmr_compact_horizon() {
 		// recheck stored data
 		{
 			// recreate backend
-			let backend = store::pmmr::PMMRBackend::<TestElem>::new(
+			let backend = mwc_store::pmmr::PMMRBackend::<TestElem>::new(
 				data_dir.to_string(),
 				true,
 				ProtocolVersion(1),
@@ -761,9 +789,14 @@ fn compact_twice() {
 	// setup the mmr store with all elements
 	// Scoped to allow Windows to teardown
 	{
-		let mut backend =
-			store::pmmr::PMMRBackend::new(data_dir.to_string(), true, ProtocolVersion(1), 0, None)
-				.unwrap();
+		let mut backend = mwc_store::pmmr::PMMRBackend::new(
+			data_dir.to_string(),
+			true,
+			ProtocolVersion(1),
+			0,
+			None,
+		)
+		.unwrap();
 		let mmr_size = load(0, &elems[..], &mut backend);
 		backend.sync().unwrap();
 
@@ -861,9 +894,12 @@ fn cleanup_rewind_files_test() {
 	);
 
 	// run the cleaner
-	let actual =
-		store::pmmr::clean_files_by_prefix(&data_dir, prefix_to_delete, seconds_to_delete_after)
-			.unwrap();
+	let actual = mwc_store::pmmr::clean_files_by_prefix(
+		&data_dir,
+		prefix_to_delete,
+		seconds_to_delete_after,
+	)
+	.unwrap();
 	assert_eq!(
 		actual, expected,
 		"the clean files by prefix function did not report the correct number of files deleted"
@@ -969,7 +1005,7 @@ fn teardown(data_dir: String) {
 	fs::remove_dir_all(data_dir).unwrap();
 }
 
-fn load(pos: u64, elems: &[TestElem], backend: &mut store::pmmr::PMMRBackend<TestElem>) -> u64 {
+fn load(pos: u64, elems: &[TestElem], backend: &mut mwc_store::pmmr::PMMRBackend<TestElem>) -> u64 {
 	let mut pmmr = PMMR::at(backend, pos);
 	for elem in elems {
 		pmmr.push(elem).unwrap();

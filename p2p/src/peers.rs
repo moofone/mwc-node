@@ -13,32 +13,36 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use mwc_crates::chrono;
+use mwc_crates::rand;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::RwLock;
 use std::{cmp, mem};
 
-use rand::prelude::*;
+use mwc_crates::rand::prelude::*;
 
-use crate::chain;
-use crate::chain::txhashset::BitmapChunk;
 use crate::msg::PeerAddrs;
-use crate::mwc_core::core;
-use crate::mwc_core::core::hash::{Hash, Hashed};
-use crate::mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
-use crate::mwc_core::global;
-use crate::mwc_core::pow::Difficulty;
 use crate::peer::Peer;
 use crate::store::{PeerData, PeerStore, State};
 use crate::types::{
 	Capabilities, ChainAdapter, Error, NetAdapter, P2PConfig, PeerAddr, PeerAdvertised, PeerInfo,
 	ReasonForBan, TxHashSetRead, MAX_PEER_ADDRS,
 };
-use crate::util::secp::pedersen::RangeProof;
-use chrono::prelude::*;
-use chrono::Duration;
+use mwc_chain;
+use mwc_chain::txhashset::BitmapChunk;
 use mwc_chain::txhashset::Segmenter;
+use mwc_core::core;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
+use mwc_core::global;
+use mwc_core::map_vec;
+use mwc_core::pow::Difficulty;
+use mwc_crates::chrono::prelude::*;
+use mwc_crates::chrono::Duration;
+use mwc_crates::log::{debug, error, info, trace, warn};
+use mwc_crates::secp::pedersen::RangeProof;
 
 struct PeersCapabilities {
 	capabilities: Capabilities,
@@ -724,11 +728,11 @@ impl Peers {
 }
 
 impl ChainAdapter for Peers {
-	fn total_difficulty(&self) -> Result<Difficulty, chain::Error> {
+	fn total_difficulty(&self) -> Result<Difficulty, mwc_chain::Error> {
 		self.adapter.total_difficulty()
 	}
 
-	fn total_height(&self) -> Result<u64, chain::Error> {
+	fn total_height(&self) -> Result<u64, mwc_chain::Error> {
 		self.adapter.total_height()
 	}
 
@@ -740,7 +744,7 @@ impl ChainAdapter for Peers {
 		&self,
 		kernel_hash: Hash,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		self.adapter.tx_kernel_received(kernel_hash, peer_info)
 	}
 
@@ -748,7 +752,7 @@ impl ChainAdapter for Peers {
 		&self,
 		tx: core::Transaction,
 		stem: bool,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		self.adapter.transaction_received(tx, stem)
 	}
 
@@ -756,11 +760,11 @@ impl ChainAdapter for Peers {
 		&self,
 		b: core::Block,
 		peer_info: &PeerInfo,
-		opts: chain::Options,
-	) -> Result<bool, chain::Error> {
+		opts: mwc_chain::Options,
+	) -> Result<bool, mwc_chain::Error> {
 		let hash = b
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Block hash error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Block hash error, {}", e)))?;
 		if !self.adapter.block_received(b, peer_info, opts)? {
 			// if the peer sent us a block that's intrinsically bad
 			// they are either mistaken or malevolent, both of which require a ban
@@ -769,7 +773,7 @@ impl ChainAdapter for Peers {
 				ReasonForBan::BadBlock,
 				&format!("Got bad block with hash: {}", hash),
 			)
-			.map_err(|e| chain::Error::Other(format!("ban peer error {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("ban peer error {}", e)))?;
 			Ok(false)
 		} else {
 			Ok(true)
@@ -780,10 +784,10 @@ impl ChainAdapter for Peers {
 		&self,
 		cb: core::CompactBlock,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		let hash = cb
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("CompactBlock hash error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("CompactBlock hash error, {}", e)))?;
 		if !self.adapter.compact_block_received(cb, peer_info)? {
 			// if the peer sent us a block that's intrinsically bad
 			// they are either mistaken or malevolent, both of which require a ban
@@ -792,7 +796,7 @@ impl ChainAdapter for Peers {
 				hash, peer_info.addr
 			);
 			self.ban_peer(&peer_info.addr, ReasonForBan::BadCompactBlock, &msg)
-				.map_err(|e| chain::Error::Other(format!("ban peer error {}", e)))?;
+				.map_err(|e| mwc_chain::Error::Other(format!("ban peer error {}", e)))?;
 			Ok(false)
 		} else {
 			Ok(true)
@@ -803,19 +807,19 @@ impl ChainAdapter for Peers {
 		&self,
 		bh: core::BlockHeader,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		if !self.adapter.header_received(bh, peer_info)? {
 			// if the peer sent us a block header that's intrinsically bad
 			// they are either mistaken or malevolent, both of which require a ban
 			self.ban_peer(&peer_info.addr, ReasonForBan::BadBlockHeader, "Bad header")
-				.map_err(|e| chain::Error::Other(format!("ban peer error {}", e)))?;
+				.map_err(|e| mwc_chain::Error::Other(format!("ban peer error {}", e)))?;
 			Ok(false)
 		} else {
 			Ok(true)
 		}
 	}
 
-	fn header_locator(&self) -> Result<Vec<Hash>, chain::Error> {
+	fn header_locator(&self) -> Result<Vec<Hash>, mwc_chain::Error> {
 		self.adapter.header_locator()
 	}
 
@@ -824,11 +828,11 @@ impl ChainAdapter for Peers {
 		headers: &[core::BlockHeader],
 		remaining: u64,
 		peer_info: &PeerInfo,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter.headers_received(headers, remaining, peer_info)
 	}
 
-	fn locate_headers(&self, hs: &[Hash]) -> Result<Vec<core::BlockHeader>, chain::Error> {
+	fn locate_headers(&self, hs: &[Hash]) -> Result<Vec<core::BlockHeader>, mwc_chain::Error> {
 		self.adapter.locate_headers(hs)
 	}
 
@@ -840,20 +844,20 @@ impl ChainAdapter for Peers {
 		self.adapter.txhashset_read(h)
 	}
 
-	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, chain::Error> {
+	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, mwc_chain::Error> {
 		self.adapter.txhashset_archive_header()
 	}
 
-	fn get_tmp_dir(&self) -> Result<PathBuf, chain::Error> {
+	fn get_tmp_dir(&self) -> Result<PathBuf, mwc_chain::Error> {
 		self.adapter.get_tmp_dir()
 	}
 
-	fn get_tmpfile_pathname(&self, tmpfile_name: String) -> Result<PathBuf, chain::Error> {
+	fn get_tmpfile_pathname(&self, tmpfile_name: String) -> Result<PathBuf, mwc_chain::Error> {
 		self.adapter.get_tmpfile_pathname(tmpfile_name)
 	}
 
 	/// For MWC handshake we need to have a segmenter ready with output bitmap ready and commited.
-	fn prepare_segmenter(&self) -> Result<Segmenter, chain::Error> {
+	fn prepare_segmenter(&self) -> Result<Segmenter, mwc_chain::Error> {
 		self.adapter.prepare_segmenter()
 	}
 
@@ -861,7 +865,7 @@ impl ChainAdapter for Peers {
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<TxKernel>, chain::Error> {
+	) -> Result<Segment<TxKernel>, mwc_chain::Error> {
 		self.adapter.get_kernel_segment(hash, id)
 	}
 
@@ -869,7 +873,7 @@ impl ChainAdapter for Peers {
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<BitmapChunk>, chain::Error> {
+	) -> Result<Segment<BitmapChunk>, mwc_chain::Error> {
 		self.adapter.get_bitmap_segment(hash, id)
 	}
 
@@ -877,7 +881,7 @@ impl ChainAdapter for Peers {
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<OutputIdentifier>, chain::Error> {
+	) -> Result<Segment<OutputIdentifier>, mwc_chain::Error> {
 		self.adapter.get_output_segment(hash, id)
 	}
 
@@ -885,7 +889,7 @@ impl ChainAdapter for Peers {
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<RangeProof>, chain::Error> {
+	) -> Result<Segment<RangeProof>, mwc_chain::Error> {
 		self.adapter.get_rangeproof_segment(hash, id)
 	}
 
@@ -895,7 +899,7 @@ impl ChainAdapter for Peers {
 		header_hash: Hash,
 		header_height: u64,
 		output_bitmap_root: Hash,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.recieve_pibd_status(peer, header_hash, header_height, output_bitmap_root)
 	}
@@ -905,7 +909,7 @@ impl ChainAdapter for Peers {
 		peer: &PeerAddr,
 		header_hash: Hash,
 		header_height: u64,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.recieve_another_archive_header(peer, header_hash, header_height)
 	}
@@ -915,7 +919,7 @@ impl ChainAdapter for Peers {
 		peer: &PeerAddr,
 		archive_height: u64,
 		headers_hash_root: Hash,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_headers_hash_response(peer, archive_height, headers_hash_root)
 	}
@@ -924,7 +928,7 @@ impl ChainAdapter for Peers {
 		&self,
 		header_hashes_root: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<Hash>, chain::Error> {
+	) -> Result<Segment<Hash>, mwc_chain::Error> {
 		self.adapter
 			.get_header_hashes_segment(header_hashes_root, id)
 	}
@@ -934,7 +938,7 @@ impl ChainAdapter for Peers {
 		peer: &PeerAddr,
 		header_hashes_root: Hash,
 		segment: Segment<Hash>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_header_hashes_segment(peer, header_hashes_root, segment)
 	}
@@ -944,7 +948,7 @@ impl ChainAdapter for Peers {
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<BitmapChunk>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_bitmap_segment(peer, archive_header_hash, segment)
 	}
@@ -954,7 +958,7 @@ impl ChainAdapter for Peers {
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<OutputIdentifier>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_output_segment(peer, archive_header_hash, segment)
 	}
@@ -964,7 +968,7 @@ impl ChainAdapter for Peers {
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<RangeProof>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_rangeproof_segment(peer, archive_header_hash, segment)
 	}
@@ -974,7 +978,7 @@ impl ChainAdapter for Peers {
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<TxKernel>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_kernel_segment(peer, archive_header_hash, segment)
 	}

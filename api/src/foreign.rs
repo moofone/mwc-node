@@ -15,17 +15,12 @@
 
 //! Foreign API External Definition
 
-use crate::chain::{Chain, SyncState};
-use crate::core::core::hash::Hash;
-use crate::core::core::hash::Hashed;
-use crate::core::core::transaction::Transaction;
 use crate::handlers::blocks_api::{BlockHandler, HeaderHandler};
 use crate::handlers::chain_api::{ChainHandler, KernelHandler, OutputHandler};
 use crate::handlers::peers_api::PeersConnectedHandler;
 use crate::handlers::pool_api::PoolHandler;
 use crate::handlers::transactions_api::TxHashSetHandler;
 use crate::handlers::version_api::VersionHandler;
-use crate::pool::{self, BlockChain, PoolAdapter, PoolEntry};
 use crate::types::{
 	BlockHeaderPrintable, BlockPrintable, LocatedTxKernel, OutputListing, OutputPrintable, Tip,
 	Version,
@@ -33,12 +28,18 @@ use crate::types::{
 use crate::{rest::*, BlockListing};
 #[cfg(feature = "libp2p")]
 use crate::{Libp2pMessages, Libp2pPeers};
+use mwc_chain::{Chain, SyncState};
+use mwc_core::core::hash::Hash;
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::transaction::Transaction;
 #[cfg(feature = "libp2p")]
-use chrono::Utc;
+use mwc_crates::chrono::Utc;
+use mwc_crates::log::warn;
+use mwc_crates::secp::Secp256k1;
 #[cfg(feature = "libp2p")]
 use mwc_p2p::libp2p_connection;
 use mwc_p2p::types::PeerInfoDisplayLegacy;
-use mwc_util::secp::Secp256k1;
+use mwc_pool::{self, BlockChain, PoolAdapter, PoolEntry};
 use std::sync::RwLock;
 use std::sync::Weak;
 use std::time::Instant;
@@ -57,7 +58,7 @@ where
 {
 	pub peers: Weak<mwc_p2p::Peers>,
 	pub chain: Weak<Chain>,
-	pub tx_pool: Weak<RwLock<pool::TransactionPool<B, P>>>,
+	pub tx_pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 	pub sync_state: Weak<SyncState>,
 	start_time: Instant,
 }
@@ -83,7 +84,7 @@ where
 	pub fn new(
 		peers: Weak<mwc_p2p::Peers>,
 		chain: Weak<Chain>,
-		tx_pool: Weak<RwLock<pool::TransactionPool<B, P>>>,
+		tx_pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 		sync_state: Weak<SyncState>,
 		start_time: Instant,
 	) -> Self {

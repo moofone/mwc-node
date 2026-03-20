@@ -18,8 +18,8 @@ use crate::core::hash::{DefaultHashable, Hashed};
 use crate::global;
 use crate::pow::error::Error;
 use crate::ser::{self, DeserializationMode, Readable, Reader, Writeable, Writer};
-use rand::{thread_rng, Rng};
-use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
+use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::serde::{self, de, Deserialize, Deserializer, Serialize, Serializer};
 /// Types for a Cuck(at)oo proof of work and its encapsulation as a fully usable
 /// proof of work within a block header.
 use std::cmp::{max, min};
@@ -214,6 +214,7 @@ impl<'de> de::Visitor<'de> for DiffVisitor {
 
 /// Block header information pertaining to the proof of work
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(crate = "serde")]
 pub struct ProofOfWork {
 	/// Total accumulated difficulty since genesis block
 	pub total_difficulty: Difficulty,
@@ -328,6 +329,7 @@ impl ProofOfWork {
 /// writing as a little endian byte array, and hashing with blake2b using 256 bit digest.
 
 #[derive(Clone, PartialOrd, PartialEq, Serialize)]
+#[serde(crate = "serde")]
 pub struct Proof {
 	/// Power of 2 used for the size of the cuckoo graph
 	pub edge_bits: u8,
@@ -550,7 +552,7 @@ impl Writeable for Proof {
 mod tests {
 	use super::*;
 	use crate::ser::{BinReader, BinWriter, DeserializationMode, ProtocolVersion};
-	use rand::Rng;
+	use mwc_crates::rand::Rng;
 	use std::io::Cursor;
 
 	#[test]
@@ -580,7 +582,7 @@ mod tests {
 	}
 
 	fn gen_proof(bits: u32) -> Vec<u64> {
-		let mut rng = rand::thread_rng();
+		let mut rng = thread_rng();
 		let mut v = Vec::with_capacity(42);
 		for _ in 0..42 {
 			v.push(rng.gen_range(

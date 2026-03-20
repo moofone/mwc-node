@@ -22,9 +22,9 @@ Exported functions:
 
 - `char *process_mwc_node_request(char const *input);` - Main API entry point. 'input' is a json string with API 
 request call. Response is a C string that represent json format. Note, that string is managed in library side.
-Use this string as a read only, don't store it in you code. When you copy, release it by calling 'free_node_lib_string'  
+Use this string as a read only, don't store it in you code. When you copy, release it by calling 'free_lib_string'  
 
-- `void free_node_lib_string(char *s);` - Release rust managed memory. 
+- `void free_lib_string(char *s);` - Release rust managed memory. 
 
 - `void register_lib_callback(char const *callback_name, int8_t const *(*cb)(void *, int8_t const *), void *ctx);` - 
 register callback function. 
@@ -76,7 +76,7 @@ Error response:
 }
 ```
 
-Pointer that 'process_mwc_node_request' returns, must be released with free_node_lib_string call.
+Pointer that 'process_mwc_node_request' returns, must be released with free_lib_string call.
 
 ## API Calls supported by process_mwc_node_request
 

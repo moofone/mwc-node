@@ -26,7 +26,10 @@ pub mod pmmr;
 pub mod transaction;
 
 use crate::consensus::MWC_BASE;
-use util::secp::pedersen::Commitment;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::secp;
+use mwc_crates::thiserror;
+pub(crate) use secp::pedersen::Commitment;
 
 pub use self::block::*;
 pub use self::block_sums::*;

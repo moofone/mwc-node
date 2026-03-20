@@ -15,18 +15,19 @@
 
 /// Implementation of the Keychain trait based on an extended key derivation
 /// scheme.
-use rand::distributions::Alphanumeric;
-use rand::{thread_rng, Rng};
+use mwc_crates::rand::distributions::Alphanumeric;
+use mwc_crates::rand::{thread_rng, Rng};
 
-use crate::blake2::blake2b::blake2b;
+use mwc_crates::blake2_rfc::blake2b::blake2b;
 
 use crate::extkey_bip32::{BIP32MwcHasher, ExtendedPrivKey, ExtendedPubKey};
 use crate::types::{
 	BlindSum, BlindingFactor, Error, ExtKeychainPath, Identifier, Keychain, SwitchCommitmentType,
 };
-use crate::util::secp::key::{PublicKey, SecretKey};
-use crate::util::secp::pedersen::Commitment;
-use crate::util::secp::{self, Message, Secp256k1, Signature};
+use mwc_crates::secp;
+use mwc_crates::secp::key::{PublicKey, SecretKey};
+use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::secp::{Message, Secp256k1, Signature};
 
 #[derive(Clone, Debug)]
 pub struct ExtKeychain {
@@ -225,9 +226,9 @@ impl Keychain for ExtKeychain {
 mod test {
 	use crate::keychain::ExtKeychain;
 	use crate::types::{BlindSum, BlindingFactor, ExtKeychainPath, Keychain};
-	use crate::util::secp;
-	use crate::util::secp::key::SecretKey;
 	use crate::SwitchCommitmentType;
+	use mwc_crates::secp::key::SecretKey;
+	use mwc_crates::secp::Message;
 
 	#[test]
 	fn test_key_derivation() {
@@ -239,7 +240,7 @@ mod test {
 		let key_id = path.to_identifier().unwrap();
 
 		let msg_bytes = [0; 32];
-		let msg = secp::Message::from_slice(&msg_bytes[..]).unwrap();
+		let msg = Message::from_slice(&msg_bytes[..]).unwrap();
 
 		// now create a zero commitment using the key on the keychain associated with
 		// the key_id

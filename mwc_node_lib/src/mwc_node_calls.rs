@@ -13,13 +13,17 @@
 // limitations under the License.
 
 use crate::ffi::LIB_CALLBACKS;
-use hyper::body::to_bytes;
 use mwc_core::global;
+use mwc_crates::futures;
+use mwc_crates::hyper::body::to_bytes;
+use mwc_crates::libc;
+use mwc_crates::log::Level;
+use mwc_crates::serde::de::DeserializeOwned;
+use mwc_crates::serde_json;
+use mwc_crates::serde_json::{json, Value};
 use mwc_servers::{ServerConfig, ServerStats};
 use mwc_util::logger::CallbackLoggingConfig;
 use safer_ffi::prelude::*;
-use serde::de::DeserializeOwned;
-use serde_json::{json, Value};
 use std::ffi::CString;
 use std::sync::Arc;
 
@@ -93,7 +97,7 @@ fn process_request(input: String) -> Result<Value, String> {
 		}
 		"release_callback_logs" => {
 			let config = CallbackLoggingConfig {
-				log_level: log::Level::Error,
+				log_level: Level::Error,
 				log_buffer_size: 1,
 				callback: Arc::new(None),
 			};

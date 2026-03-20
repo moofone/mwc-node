@@ -13,9 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_util as util;
-
-use self::util::file;
+use mwc_util::file;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;

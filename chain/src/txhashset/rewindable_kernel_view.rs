@@ -15,9 +15,9 @@
 
 //! Lightweight readonly view into kernel MMR for convenience.
 
-use crate::core::core::pmmr::{ReadablePMMR, ReadonlyPMMR, RewindablePMMR};
-use crate::core::core::{BlockHeader, TxKernel};
 use crate::error::Error;
+use mwc_core::core::pmmr::{ReadablePMMR, ReadonlyPMMR, RewindablePMMR};
+use mwc_core::core::{BlockHeader, TxKernel};
 use mwc_store::pmmr::PMMRBackend;
 
 /// Rewindable (but readonly) view of the kernel set (based on kernel MMR).

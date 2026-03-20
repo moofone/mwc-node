@@ -13,9 +13,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use futures::future::{self, Future};
-use hyper::service::Service;
-use hyper::{Body, Method, Request, Response, StatusCode};
+use mwc_crates::futures::future::{self, Future};
+use mwc_crates::hyper::service::Service;
+use mwc_crates::hyper::{Body, Method, Request, Response, StatusCode};
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::pin::Pin;
@@ -87,6 +90,7 @@ pub trait Handler {
 }
 
 #[derive(Clone, thiserror::Error, Eq, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum RouterError {
 	#[error("Route {0} already exists")]
 	RouteAlreadyExists(String),
@@ -301,7 +305,7 @@ fn collect_node_middleware(handlers: &mut Vec<HandlerObj>, node: &Node) {
 mod tests {
 
 	use super::*;
-	use futures::executor::block_on;
+	use mwc_crates::futures::executor::block_on;
 
 	struct HandlerImpl(u16);
 

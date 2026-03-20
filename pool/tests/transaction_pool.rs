@@ -15,21 +15,17 @@
 
 pub mod common;
 
-use self::core::core::{transaction, Weighting};
-use self::core::global;
-use self::keychain::{ExtKeychain, Keychain};
-use self::pool::TxSource;
 use crate::common::*;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_pool as pool;
-use mwc_util as util;
+use mwc_core::core::{transaction, Weighting};
+use mwc_core::global;
+use mwc_keychain::{ExtKeychain, Keychain};
+use mwc_pool::TxSource;
 use std::sync::Arc;
 
 /// Test we can add some txs to the pool (both stempool and txpool).
 #[test]
 fn test_the_transaction_pool() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_accept_fee_base(1);
 	global::set_local_nrd_enabled(false);

@@ -15,25 +15,21 @@
 
 //! Common test functions
 
-use self::chain::types::{NoopAdapter, Options};
-use self::chain::Chain;
-use self::core::consensus;
-use self::core::core::hash::Hash;
-use self::core::core::{Block, BlockHeader, BlockSums, KernelFeatures, Transaction};
-use self::core::genesis;
-use self::core::global;
-use self::core::libtx::{build, reward, ProofBuilder, DEFAULT_BASE_FEE};
-use self::core::pow;
-use self::keychain::{ExtKeychain, ExtKeychainPath, Keychain};
-use self::pool::types::*;
-use self::pool::TransactionPool;
-use self::util::RwLock;
+use self::mwc_chain::types::{NoopAdapter, Options};
+use self::mwc_chain::Chain;
+use self::mwc_pool::types::*;
+use self::mwc_pool::TransactionPool;
 use chrono::Duration;
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_pool as pool;
-use mwc_util as util;
+use mwc_core::consensus;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::{Block, BlockHeader, BlockSums, KernelFeatures, Transaction};
+use mwc_core::genesis;
+use mwc_core::global;
+use mwc_core::libtx::{build, reward, ProofBuilder, DEFAULT_BASE_FEE};
+use mwc_core::pow;
+use mwc_crates::log::error;
+use mwc_keychain::{ExtKeychain, ExtKeychainPath, Keychain};
+use mwc_util::RwLock;
 use std::fs;
 use std::sync::Arc;
 
@@ -43,7 +39,7 @@ pub fn genesis_block<K>(keychain: &K) -> Block
 where
 	K: Keychain,
 {
-	let key_id = keychain::ExtKeychain::derive_key_id(1, 0, 0, 0, 0);
+	let key_id = mwc_keychain::ExtKeychain::derive_key_id(1, 0, 0, 0, 0);
 	let reward = reward::output(keychain, &ProofBuilder::new(keychain), &key_id, 0, false).unwrap();
 
 	genesis::genesis_dev().with_reward(reward.0, reward.1)
@@ -89,10 +85,10 @@ impl BlockChain for ChainAdapter {
 			.map_err(|_| PoolError::Other("failed to get block sums".into()))
 	}
 
-	fn validate_tx(&self, tx: &Transaction) -> Result<(), pool::PoolError> {
+	fn validate_tx(&self, tx: &Transaction) -> Result<(), mwc_pool::PoolError> {
 		self.chain.validate_tx(tx).map_err(|e| match e.kind() {
-			chain::Error::Transaction(txe) => txe.into(),
-			chain::Error::NRDRelativeHeight => PoolError::NRDKernelRelativeHeight,
+			mwc_chain::Error::Transaction(txe) => txe.into(),
+			mwc_chain::Error::NRDRelativeHeight => PoolError::NRDKernelRelativeHeight,
 			_ => PoolError::Other("failed to validate tx".into()),
 		})
 	}

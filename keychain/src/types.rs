@@ -18,30 +18,32 @@
 //! BlindingFactor is a useful wrapper around a private key to help with
 //! commitment generation.
 
-use rand::thread_rng;
+use mwc_crates::rand::thread_rng;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
 use std::cmp::min;
 use std::convert::TryFrom;
-use std::error::Error as StdError;
 use std::fmt;
 use std::io::Cursor;
 
-use crate::blake2::blake2b::blake2b;
 use crate::extkey_bip32::{self, ChildNumber};
-use serde::{de, ser}; //TODO: Convert errors to use ErrorKind
+use mwc_crates::blake2_rfc::blake2b::blake2b;
+use mwc_crates::serde::{de, ser}; //TODO: Convert errors to use ErrorKind
 
-use crate::util::secp::constants::SECRET_KEY_SIZE;
-use crate::util::secp::key::{PublicKey, SecretKey, ZERO_KEY};
-use crate::util::secp::pedersen::Commitment;
-use crate::util::secp::{self, Message, Secp256k1, Signature};
-use crate::util::ToHex;
-use zeroize::Zeroize;
+use mwc_crates::secp::constants::SECRET_KEY_SIZE;
+use mwc_crates::secp::key::{PublicKey, SecretKey, ZERO_KEY};
+use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::secp::{self, Message, Secp256k1, Signature};
+use mwc_crates::zeroize::Zeroize;
+use mwc_util::ToHex;
 
-use byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
+use mwc_crates::byteorder::{BigEndian, ReadBytesExt, WriteBytesExt};
 
 // Size of an identifier in bytes
 pub const IDENTIFIER_SIZE: usize = 17;
 
 #[derive(thiserror::Error, PartialEq, Eq, Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum Error {
 	#[error("Keychain secp error, {0}")]
 	Secp(String),
@@ -62,8 +64,8 @@ pub enum Error {
 
 impl From<secp::Error> for Error {
 	fn from(e: secp::Error) -> Error {
-		// secp::Error to_string is broken, in past biilds.
-		Error::Secp(format!("{}", e.description()))
+		// secp::Error to_string is broken, in past builds.
+		Error::Secp(format!("{}", std::error::Error::description(&e)))
 	}
 }
 
@@ -187,12 +189,12 @@ impl Identifier {
 	/// corresponding to the secret key provided.
 	pub fn from_secret_key(secp: &Secp256k1, key: &SecretKey) -> Result<Identifier, Error> {
 		let key_id = PublicKey::from_secret_key(secp, key)
-			.map_err(|e| Error::Secp(format!("{}", e.description())))?;
+			.map_err(|e| Error::Secp(format!("{}", std::error::Error::description(&e))))?;
 		Ok(Identifier::from_pubkey(secp, &key_id))
 	}
 
 	pub fn from_hex(hex: &str) -> Result<Identifier, Error> {
-		let bytes = util::from_hex(hex)
+		let bytes = mwc_util::from_hex(hex)
 			.map_err(|e| Error::GenericError(format!("Unable to parse HEX {}, {}", hex, e)))?;
 		Ok(Identifier::from_bytes(&bytes))
 	}
@@ -227,9 +229,15 @@ impl fmt::Display for Identifier {
 	}
 }
 
-#[derive(Default, Clone, PartialEq, Serialize, Deserialize, Zeroize)]
-#[zeroize(drop)]
+#[derive(Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct BlindingFactor([u8; SECRET_KEY_SIZE]);
+
+impl Drop for BlindingFactor {
+	fn drop(&mut self) {
+		self.0.zeroize();
+	}
+}
 
 // Dummy `Debug` implementation that prevents secret leakage.
 impl fmt::Debug for BlindingFactor {
@@ -269,7 +277,7 @@ impl BlindingFactor {
 	}
 
 	pub fn from_hex(hex: &str) -> Result<BlindingFactor, Error> {
-		let bytes = util::from_hex(hex).map_err(|e| {
+		let bytes = mwc_util::from_hex(hex).map_err(|e| {
 			Error::GenericError(format!(
 				"BlindingFactor::from_hex invalid hex param: {}, {}",
 				hex, e
@@ -288,7 +296,7 @@ impl BlindingFactor {
 			Ok(ZERO_KEY)
 		} else {
 			SecretKey::from_slice(secp, &self.0)
-				.map_err(|e| Error::Secp(format!("{}", e.description())))
+				.map_err(|e| Error::Secp(format!("{}", std::error::Error::description(&e))))
 		}
 	}
 
@@ -377,6 +385,7 @@ impl BlindSum {
 /// or m/0/0/0/0 result in different derivations, a path needs to encode
 /// its maximum depth.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(crate = "serde")]
 pub struct ExtKeychainPath {
 	pub depth: u8,
 	pub path: [extkey_bip32::ChildNumber; 4],
@@ -477,6 +486,7 @@ impl ExtKeychainPath {
 
 /// Wrapper for amount + switch + path
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(crate = "serde")]
 pub struct ValueExtKeychainPath {
 	pub value: u64,
 	pub ext_keychain_path: ExtKeychainPath,
@@ -534,6 +544,7 @@ pub trait Keychain: Sync + Send + Clone {
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum SwitchCommitmentType {
 	None,
 	Regular,
@@ -562,12 +573,11 @@ impl From<SwitchCommitmentType> for u8 {
 
 #[cfg(test)]
 mod test {
-	use rand::thread_rng;
-
 	use crate::types::{BlindingFactor, ExtKeychainPath, Identifier};
-	use crate::util::secp::constants::SECRET_KEY_SIZE;
-	use crate::util::secp::key::{SecretKey, ZERO_KEY};
-	use crate::util::secp::Secp256k1;
+	use mwc_crates::rand::thread_rng;
+	use mwc_crates::secp::constants::SECRET_KEY_SIZE;
+	use mwc_crates::secp::key::{SecretKey, ZERO_KEY};
+	use mwc_crates::secp::Secp256k1;
 	use std::slice::from_raw_parts;
 
 	// This tests cleaning of BlindingFactor (e.g. secret key) on Drop.

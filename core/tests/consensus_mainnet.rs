@@ -17,14 +17,13 @@
 //! Setting global::mining_mode() changes global shared state so automated tests should only use one
 //! mining mode/chain type per test file to avoid non-deterministic behaviour.
 
-use mwc_core as core;
 use std::collections::VecDeque;
 
-use self::core::consensus::*;
-use self::core::core::block::HeaderVersion;
-use self::core::global;
-use self::core::pow::Difficulty;
-use chrono::prelude::Utc;
+use mwc_core::consensus::*;
+use mwc_core::core::block::HeaderVersion;
+use mwc_core::global;
+use mwc_core::pow::Difficulty;
+use mwc_crates::chrono::prelude::Utc;
 use std::fmt::{self, Display};
 
 /// Last n blocks for difficulty calculation purposes

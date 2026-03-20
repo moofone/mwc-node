@@ -14,15 +14,14 @@
 // limitations under the License.
 
 //! Error types for chain
-use crate::core::core;
-use crate::core::core::pmmr::segment;
-use crate::core::core::{block, committed, transaction};
-use crate::core::ser;
-use crate::keychain;
-use crate::util::secp;
-use crate::util::secp::pedersen::Commitment;
+use mwc_core::core;
 use mwc_core::core::hash::Hash;
-use mwc_store as store;
+use mwc_core::core::pmmr::segment;
+use mwc_core::core::{block, committed, transaction};
+use mwc_core::ser;
+use mwc_crates::secp;
+use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::thiserror;
 use std::io;
 
 /// Chain error definitions
@@ -72,7 +71,7 @@ pub enum Error {
 	Keychain {
 		#[from]
 		/// Conversion
-		source: keychain::Error,
+		source: mwc_keychain::Error,
 	},
 	/// Error from underlying secp lib
 	#[error("Secp Lib Error, {source:?}")]
@@ -113,7 +112,7 @@ pub enum Error {
 	InvalidTxHashSet(String),
 	/// Internal issue when trying to save or load data from store
 	#[error("Chain Store Error: {1}, reason: {0}")]
-	StoreErr(store::Error, String),
+	StoreErr(mwc_store::Error, String),
 	/// Internal issue when trying to save or load data from append only files
 	#[error("Chain File Read Error: {0}")]
 	FileReadErr(String),
@@ -245,8 +244,8 @@ impl Error {
 	}
 }
 
-impl From<store::Error> for Error {
-	fn from(error: store::Error) -> Error {
+impl From<mwc_store::Error> for Error {
+	fn from(error: mwc_store::Error) -> Error {
 		Error::StoreErr(error.clone(), format!("{:?}", error))
 	}
 }

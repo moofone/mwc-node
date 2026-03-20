@@ -15,6 +15,8 @@
 
 use crate::types::PeerAddr::Ip;
 use crate::types::PeerAddr::Onion;
+use mwc_crates::bitflags::bitflags;
+use mwc_crates::thiserror;
 use std::convert::From;
 use std::ffi::CString;
 use std::fmt;
@@ -25,24 +27,28 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use chrono::prelude::*;
-use serde::de::{SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use mwc_crates::chrono::prelude::*;
+use mwc_crates::serde::de::{SeqAccess, Visitor};
+use mwc_crates::serde::{self, Deserialize, Deserializer, Serialize};
 
-use crate::chain;
-use crate::chain::txhashset::BitmapChunk;
 use crate::msg::PeerAddrs;
-use crate::mwc_core::core;
-use crate::mwc_core::core::hash::Hash;
-use crate::mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
-use crate::mwc_core::global;
-use crate::mwc_core::pow::Difficulty;
-use crate::mwc_core::ser::{self, ProtocolVersion, Readable, Reader, Writeable, Writer};
 use crate::tor::arti;
-use crate::util::secp::pedersen::RangeProof;
+use mwc_chain::txhashset::BitmapChunk;
 use mwc_chain::txhashset::Segmenter;
 use mwc_chain::types::HEADERS_PER_BATCH;
+use mwc_core::core;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
+use mwc_core::global;
 use mwc_core::global::{get_chain_type, ChainTypes};
+use mwc_core::pow::Difficulty;
+use mwc_core::ser::{self, ProtocolVersion, Readable, Reader, Writeable, Writer};
+use mwc_core::ser_multiwrite;
+use mwc_core::try_iter_map_vec;
+use mwc_crates::enum_primitive::{
+	enum_from_primitive, enum_from_primitive_impl, enum_from_primitive_impl_ty,
+};
+use mwc_crates::secp::pedersen::RangeProof;
 use std::sync::RwLock;
 
 /// Maximum number of block headers a peer should ever send
@@ -102,7 +108,7 @@ pub enum Error {
 	#[error("p2p store error, {0}")]
 	Store(mwc_store::Error),
 	#[error("p2p chain error, {0}")]
-	Chain(chain::Error),
+	Chain(mwc_chain::Error),
 	#[error("peer with self")]
 	PeerWithSelf,
 	#[error("p2p no dandelion relay")]
@@ -155,8 +161,8 @@ impl From<mwc_store::Error> for Error {
 		Error::Store(e)
 	}
 }
-impl From<chain::Error> for Error {
-	fn from(e: chain::Error) -> Error {
+impl From<mwc_chain::Error> for Error {
+	fn from(e: mwc_chain::Error) -> Error {
 		Error::Chain(e)
 	}
 }
@@ -167,6 +173,7 @@ impl From<io::Error> for Error {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum PeerAddr {
 	Ip(SocketAddr),
 	Onion(String),
@@ -408,7 +415,8 @@ impl PeerAddr {
 }
 
 /// Type for Tor Configuration
-#[derive(Debug, Clone, Serialize, serde_derive::Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub struct TorConfig {
 	/// Whether to start tor listener on listener startup (default true)
 	pub tor_enabled: Option<bool>,
@@ -476,6 +484,7 @@ impl TorConfig {
 
 /// Configuration for the peer-to-peer server.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub struct P2PConfig {
 	pub port: u16,
 
@@ -590,6 +599,7 @@ impl P2PConfig {
 
 /// Type of seeding the server will use to find other peers on the network.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub enum Seeding {
 	/// No seeding, mostly for tests that programmatically connect
 	None,
@@ -610,6 +620,7 @@ impl Default for Seeding {
 bitflags! {
 	/// Options for what type of interaction a peer supports
 	#[derive(Serialize, Deserialize)]
+	#[serde(crate = "serde")]
 	pub struct Capabilities: u32 {
 		/// We don't know (yet) what the peer can do.
 		const UNKNOWN = 0b0000_0000;
@@ -657,6 +668,7 @@ impl Capabilities {
 // Types of connection
 enum_from_primitive! {
 	#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+	#[serde(crate = "serde")]
 	pub enum Direction {
 		Inbound = 0,
 		Outbound = 1,
@@ -668,6 +680,7 @@ enum_from_primitive! {
 // Ban reason
 enum_from_primitive! {
 	#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+	#[serde(crate = "serde")]
 	pub enum ReasonForBan {
 		None = 0,
 		BadBlock = 1,
@@ -816,6 +829,7 @@ impl PeerInfo {
 
 /// This is needed for legacy purposes
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct PeerInfoDisplayLegacy {
 	pub capabilities: Capabilities,
 	pub user_agent: String,
@@ -830,6 +844,7 @@ pub struct PeerInfoDisplayLegacy {
 /// Flatten out a PeerInfo and nested PeerLiveInfo (taking a read lock on it)
 /// so we can serialize/deserialize the data for the API and the TUI.
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct PeerInfoDisplay {
 	pub capabilities: Capabilities,
 	pub user_agent: String,
@@ -863,6 +878,7 @@ impl From<PeerInfo> for PeerInfoDisplay {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct ProcessStatus {
 	/// How long this process is running
 	pub process_running_time: u64,
@@ -892,14 +908,17 @@ pub struct TxHashSetRead {
 /// other things.
 pub trait ChainAdapter: Sync + Send {
 	/// Current total difficulty on our chain
-	fn total_difficulty(&self) -> Result<Difficulty, chain::Error>;
+	fn total_difficulty(&self) -> Result<Difficulty, mwc_chain::Error>;
 
 	/// Current total height
-	fn total_height(&self) -> Result<u64, chain::Error>;
+	fn total_height(&self) -> Result<u64, mwc_chain::Error>;
 
 	/// A valid transaction has been received from one of our peers
-	fn transaction_received(&self, tx: core::Transaction, stem: bool)
-		-> Result<bool, chain::Error>;
+	fn transaction_received(
+		&self,
+		tx: core::Transaction,
+		stem: bool,
+	) -> Result<bool, mwc_chain::Error>;
 
 	fn get_transaction(&self, kernel_hash: Hash) -> Option<core::Transaction>;
 
@@ -907,7 +926,7 @@ pub trait ChainAdapter: Sync + Send {
 		&self,
 		kernel_hash: Hash,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error>;
+	) -> Result<bool, mwc_chain::Error>;
 
 	/// A block has been received from one of our peers. Returns true if the
 	/// block could be handled properly and is not deemed defective by the
@@ -917,20 +936,20 @@ pub trait ChainAdapter: Sync + Send {
 		&self,
 		b: core::Block,
 		peer_info: &PeerInfo,
-		opts: chain::Options,
-	) -> Result<bool, chain::Error>;
+		opts: mwc_chain::Options,
+	) -> Result<bool, mwc_chain::Error>;
 
 	fn compact_block_received(
 		&self,
 		cb: core::CompactBlock,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error>;
+	) -> Result<bool, mwc_chain::Error>;
 
 	fn header_received(
 		&self,
 		bh: core::BlockHeader,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error>;
+	) -> Result<bool, mwc_chain::Error>;
 
 	/// A set of block header has been received, typically in response to a
 	/// block
@@ -940,15 +959,15 @@ pub trait ChainAdapter: Sync + Send {
 		bh: &[core::BlockHeader],
 		remaining: u64,
 		peer_info: &PeerInfo,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	/// Get header locator
-	fn header_locator(&self) -> Result<Vec<Hash>, chain::Error>;
+	fn header_locator(&self) -> Result<Vec<Hash>, mwc_chain::Error>;
 
 	/// Finds a list of block headers based on the provided locator. Tries to
 	/// identify the common chain and gets the headers that follow it
 	/// immediately.
-	fn locate_headers(&self, locator: &[Hash]) -> Result<Vec<core::BlockHeader>, chain::Error>;
+	fn locate_headers(&self, locator: &[Hash]) -> Result<Vec<core::BlockHeader>, mwc_chain::Error>;
 
 	/// Gets a full block by its hash.
 	/// Converts block to v2 compatibility if necessary (based on peer protocol version).
@@ -960,41 +979,41 @@ pub trait ChainAdapter: Sync + Send {
 	fn txhashset_read(&self, h: Hash) -> Option<TxHashSetRead>;
 
 	/// Header of the txhashset archive currently being served to peers.
-	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, chain::Error>;
+	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, mwc_chain::Error>;
 
 	/// Get the Grin specific tmp dir
-	fn get_tmp_dir(&self) -> Result<PathBuf, chain::Error>;
+	fn get_tmp_dir(&self) -> Result<PathBuf, mwc_chain::Error>;
 
 	/// Get a tmp file path in above specific tmp dir (create tmp dir if not exist)
 	/// Delete file if tmp file already exists
-	fn get_tmpfile_pathname(&self, tmpfile_name: String) -> Result<PathBuf, chain::Error>;
+	fn get_tmpfile_pathname(&self, tmpfile_name: String) -> Result<PathBuf, mwc_chain::Error>;
 
 	/// For MWC handshake we need to have a segmenter ready with output bitmap ready and commited.
-	fn prepare_segmenter(&self) -> Result<Segmenter, chain::Error>;
+	fn prepare_segmenter(&self) -> Result<Segmenter, mwc_chain::Error>;
 
 	fn get_kernel_segment(
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<TxKernel>, chain::Error>;
+	) -> Result<Segment<TxKernel>, mwc_chain::Error>;
 
 	fn get_bitmap_segment(
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<BitmapChunk>, chain::Error>;
+	) -> Result<Segment<BitmapChunk>, mwc_chain::Error>;
 
 	fn get_output_segment(
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<OutputIdentifier>, chain::Error>;
+	) -> Result<Segment<OutputIdentifier>, mwc_chain::Error>;
 
 	fn get_rangeproof_segment(
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<RangeProof>, chain::Error>;
+	) -> Result<Segment<RangeProof>, mwc_chain::Error>;
 
 	fn recieve_pibd_status(
 		&self,
@@ -1002,62 +1021,62 @@ pub trait ChainAdapter: Sync + Send {
 		header_hash: Hash,
 		header_height: u64,
 		output_bitmap_root: Hash,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	fn recieve_another_archive_header(
 		&self,
 		peer: &PeerAddr,
 		header_hash: Hash,
 		header_height: u64,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	fn receive_headers_hash_response(
 		&self,
 		peer: &PeerAddr,
 		archive_height: u64,
 		headers_hash_root: Hash,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	fn get_header_hashes_segment(
 		&self,
 		header_hashes_root: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<Hash>, chain::Error>;
+	) -> Result<Segment<Hash>, mwc_chain::Error>;
 
 	fn receive_header_hashes_segment(
 		&self,
 		peer: &PeerAddr,
 		header_hashes_root: Hash,
 		segment: Segment<Hash>,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	fn receive_bitmap_segment(
 		&self,
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<BitmapChunk>,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	fn receive_output_segment(
 		&self,
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<OutputIdentifier>,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	fn receive_rangeproof_segment(
 		&self,
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<RangeProof>,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	fn receive_kernel_segment(
 		&self,
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<TxKernel>,
-	) -> Result<(), chain::Error>;
+	) -> Result<(), mwc_chain::Error>;
 
 	/// Heard total_difficulty from a connected peer (via ping/pong).
 	fn peer_difficulty(&self, peer: &PeerAddr, difficulty: Difficulty, height: u64);

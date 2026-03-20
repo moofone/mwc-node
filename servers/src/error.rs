@@ -14,8 +14,9 @@
 // limitations under the License.
 
 //! Implementation specific error types
-use crate::util::secp;
-use crate::util::OnionV3AddressError;
+use mwc_crates::secp;
+use mwc_crates::thiserror;
+use mwc_util::OnionV3Error;
 
 /// Error definition
 /// Wallet errors, mostly wrappers around underlying crypto or I/O errors.
@@ -39,7 +40,7 @@ pub enum Error {
 
 	/// Onion V3 Address Error
 	#[error("Onion V3 Address Error")]
-	OnionV3Address(OnionV3AddressError),
+	OnionV3Address(OnionV3Error),
 
 	/// Error when formatting json
 	#[error("IO error, {0}")]
@@ -72,8 +73,8 @@ impl From<secp::Error> for Error {
 	}
 }
 
-impl From<OnionV3AddressError> for Error {
-	fn from(error: OnionV3AddressError) -> Error {
+impl From<OnionV3Error> for Error {
+	fn from(error: OnionV3Error) -> Error {
 		Error::OnionV3Address(error)
 	}
 }

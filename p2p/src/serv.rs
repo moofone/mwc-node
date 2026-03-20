@@ -13,14 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain;
-use crate::chain::txhashset::BitmapChunk;
 use crate::handshake::Handshake;
-use crate::mwc_core::core;
-use crate::mwc_core::core::hash::Hash;
-use crate::mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
-use crate::mwc_core::global;
-use crate::mwc_core::pow::Difficulty;
 use crate::peer::Peer;
 use crate::peers::Peers;
 use crate::store::PeerStore;
@@ -31,18 +24,29 @@ use crate::types::{
 	Capabilities, ChainAdapter, Error, NetAdapter, P2PConfig, PeerAddr, PeerInfo, ReasonForBan,
 	TorConfig, TxHashSetRead,
 };
-use crate::util::secp::pedersen::RangeProof;
-use crate::util::StopState;
 use crate::PeerAddr::Ip;
-use ed25519_dalek::ExpandedSecretKey;
-use ed25519_dalek::SecretKey as DalekSecretKey;
+use mwc_chain;
+use mwc_chain::txhashset::BitmapChunk;
 use mwc_chain::txhashset::Segmenter;
 use mwc_chain::SyncState;
-use mwc_util::secp::{ContextFlag, Secp256k1, SecretKey};
-use mwc_util::tokio::net::TcpStream;
-use mwc_util::tokio::time::Duration;
-use mwc_util::tokio_socks::tcp::Socks5Stream;
-use mwc_util::{run_global_async_block, tokio};
+use mwc_core::core;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
+use mwc_core::global;
+use mwc_core::pow::Difficulty;
+use mwc_crates::ed25519_dalek;
+use mwc_crates::ed25519_dalek::ExpandedSecretKey;
+use mwc_crates::log::{debug, trace};
+use mwc_crates::rand;
+use mwc_crates::secp::pedersen::RangeProof;
+use mwc_crates::secp::{ContextFlag, Secp256k1, SecretKey};
+use mwc_crates::tokio;
+use mwc_crates::tokio::net::TcpStream;
+use mwc_crates::tokio::time::Duration;
+use mwc_crates::tokio_socks::tcp::Socks5Stream;
+use mwc_crates::tor_proto::client::stream::DataStream;
+use mwc_util::run_global_async_block;
+use mwc_util::StopState;
 use std::convert::TryInto;
 use std::fs::File;
 use std::io::prelude::*;
@@ -51,7 +55,6 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use tor_proto::client::stream::DataStream;
 
 /// P2P server implementation, handling bootstrapping to find and connect to
 /// peers, receiving connections from other peers and keep track of all of them.
@@ -242,9 +245,13 @@ impl Server {
 					// generate a new key, save it in the file for the reuse
 					let secp = Secp256k1::with_caps(ContextFlag::None);
 					let sec_key = SecretKey::new(&secp, &mut rand::thread_rng());
-					let sec_key = DalekSecretKey::from_bytes(&sec_key.0).map_err(|e| {
-						Error::TorOnionService(format!("Unable to build a DalekSecretKey, {}", e))
-					})?;
+					let sec_key =
+						ed25519_dalek::SecretKey::from_bytes(&sec_key.0).map_err(|e| {
+							Error::TorOnionService(format!(
+								"Unable to build a ed25519_dalek::SecretKey, {}",
+								e
+							))
+						})?;
 					let exp_key = ExpandedSecretKey::from(&sec_key);
 					let exp_key = exp_key.to_bytes();
 					let mut file = File::create(&torkey_path).map_err(|e| {
@@ -428,18 +435,16 @@ impl Server {
 			// No Tor,  just a regular socket
 			match addr {
 				PeerAddr::Ip(address) => run_global_async_block(async {
-					let stream = mwc_util::tokio::time::timeout(
-						Duration::from_secs(10),
-						TcpStream::connect(address),
-					)
-					.await
-					.map_err(|_| {
-						Error::Connection(std::io::Error::new(
-							std::io::ErrorKind::TimedOut,
-							format!("connect timeout for {}", address),
-						))
-					})?
-					.map_err(|e| Error::TorConnect(e.to_string()))?;
+					let stream =
+						tokio::time::timeout(Duration::from_secs(10), TcpStream::connect(address))
+							.await
+							.map_err(|_| {
+								Error::Connection(std::io::Error::new(
+									std::io::ErrorKind::TimedOut,
+									format!("connect timeout for {}", address),
+								))
+							})?
+							.map_err(|e| Error::TorConnect(e.to_string()))?;
 					Ok::<TcpDataStream, Error>(TcpDataStream::from_tcp(stream))
 				})?,
 				PeerAddr::Onion(onion_address) => {
@@ -602,46 +607,50 @@ impl Server {
 pub struct DummyAdapter {}
 
 impl ChainAdapter for DummyAdapter {
-	fn total_difficulty(&self) -> Result<Difficulty, chain::Error> {
+	fn total_difficulty(&self) -> Result<Difficulty, mwc_chain::Error> {
 		Ok(Difficulty::min())
 	}
-	fn total_height(&self) -> Result<u64, chain::Error> {
+	fn total_height(&self) -> Result<u64, mwc_chain::Error> {
 		Ok(0)
 	}
 	fn get_transaction(&self, _h: Hash) -> Option<core::Transaction> {
 		None
 	}
 
-	fn tx_kernel_received(&self, _h: Hash, _peer_info: &PeerInfo) -> Result<bool, chain::Error> {
+	fn tx_kernel_received(
+		&self,
+		_h: Hash,
+		_peer_info: &PeerInfo,
+	) -> Result<bool, mwc_chain::Error> {
 		Ok(true)
 	}
 	fn transaction_received(
 		&self,
 		_: core::Transaction,
 		_stem: bool,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		Ok(true)
 	}
 	fn compact_block_received(
 		&self,
 		_cb: core::CompactBlock,
 		_peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		Ok(true)
 	}
 	fn header_received(
 		&self,
 		_bh: core::BlockHeader,
 		_peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		Ok(true)
 	}
 	fn block_received(
 		&self,
 		_: core::Block,
 		_: &PeerInfo,
-		_: chain::Options,
-	) -> Result<bool, chain::Error> {
+		_: mwc_chain::Options,
+	) -> Result<bool, mwc_chain::Error> {
 		Ok(true)
 	}
 	fn headers_received(
@@ -649,15 +658,15 @@ impl ChainAdapter for DummyAdapter {
 		_: &[core::BlockHeader],
 		_remaining: u64,
 		_: &PeerInfo,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		Ok(())
 	}
 
-	fn header_locator(&self) -> Result<Vec<Hash>, chain::Error> {
+	fn header_locator(&self) -> Result<Vec<Hash>, mwc_chain::Error> {
 		Ok(Vec::new())
 	}
 
-	fn locate_headers(&self, _: &[Hash]) -> Result<Vec<core::BlockHeader>, chain::Error> {
+	fn locate_headers(&self, _: &[Hash]) -> Result<Vec<core::BlockHeader>, mwc_chain::Error> {
 		Ok(vec![])
 	}
 	fn get_block(&self, _: Hash, _: &PeerInfo) -> Option<core::Block> {
@@ -667,19 +676,19 @@ impl ChainAdapter for DummyAdapter {
 		unimplemented!()
 	}
 
-	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, chain::Error> {
+	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, mwc_chain::Error> {
 		unimplemented!()
 	}
 
-	fn get_tmp_dir(&self) -> Result<PathBuf, chain::Error> {
+	fn get_tmp_dir(&self) -> Result<PathBuf, mwc_chain::Error> {
 		unimplemented!()
 	}
 
-	fn get_tmpfile_pathname(&self, _tmpfile_name: String) -> Result<PathBuf, chain::Error> {
+	fn get_tmpfile_pathname(&self, _tmpfile_name: String) -> Result<PathBuf, mwc_chain::Error> {
 		unimplemented!()
 	}
 
-	fn prepare_segmenter(&self) -> Result<Segmenter, chain::Error> {
+	fn prepare_segmenter(&self) -> Result<Segmenter, mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -687,7 +696,7 @@ impl ChainAdapter for DummyAdapter {
 		&self,
 		_hash: Hash,
 		_id: SegmentIdentifier,
-	) -> Result<Segment<TxKernel>, chain::Error> {
+	) -> Result<Segment<TxKernel>, mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -695,7 +704,7 @@ impl ChainAdapter for DummyAdapter {
 		&self,
 		_hash: Hash,
 		_id: SegmentIdentifier,
-	) -> Result<Segment<BitmapChunk>, chain::Error> {
+	) -> Result<Segment<BitmapChunk>, mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -703,7 +712,7 @@ impl ChainAdapter for DummyAdapter {
 		&self,
 		_hash: Hash,
 		_id: SegmentIdentifier,
-	) -> Result<Segment<OutputIdentifier>, chain::Error> {
+	) -> Result<Segment<OutputIdentifier>, mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -711,7 +720,7 @@ impl ChainAdapter for DummyAdapter {
 		&self,
 		_hash: Hash,
 		_id: SegmentIdentifier,
-	) -> Result<Segment<RangeProof>, chain::Error> {
+	) -> Result<Segment<RangeProof>, mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -720,7 +729,7 @@ impl ChainAdapter for DummyAdapter {
 		_peer: &PeerAddr,
 		_archive_header_hash: Hash,
 		_segment: Segment<BitmapChunk>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -729,7 +738,7 @@ impl ChainAdapter for DummyAdapter {
 		_peer: &PeerAddr,
 		_archive_header_hash: Hash,
 		_segment: Segment<OutputIdentifier>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -738,7 +747,7 @@ impl ChainAdapter for DummyAdapter {
 		_peer: &PeerAddr,
 		_archive_header_hash: Hash,
 		_segment: Segment<RangeProof>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -747,7 +756,7 @@ impl ChainAdapter for DummyAdapter {
 		_peer: &PeerAddr,
 		_archive_header_hash: Hash,
 		_segment: Segment<TxKernel>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -757,7 +766,7 @@ impl ChainAdapter for DummyAdapter {
 		_header_hash: Hash,
 		_header_height: u64,
 		_output_bitmap_root: Hash,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		Ok(())
 	}
 
@@ -766,7 +775,7 @@ impl ChainAdapter for DummyAdapter {
 		_peer: &PeerAddr,
 		_header_hash: Hash,
 		_header_height: u64,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		Ok(())
 	}
 
@@ -775,7 +784,7 @@ impl ChainAdapter for DummyAdapter {
 		_peer: &PeerAddr,
 		_archive_height: u64,
 		_headers_hash_root: Hash,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		Ok(())
 	}
 
@@ -783,7 +792,7 @@ impl ChainAdapter for DummyAdapter {
 		&self,
 		_header_hashes_root: Hash,
 		_id: SegmentIdentifier,
-	) -> Result<Segment<Hash>, chain::Error> {
+	) -> Result<Segment<Hash>, mwc_chain::Error> {
 		unimplemented!()
 	}
 
@@ -792,7 +801,7 @@ impl ChainAdapter for DummyAdapter {
 		_peer: &PeerAddr,
 		_header_hashes_root: Hash,
 		_segment: Segment<Hash>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		Ok(())
 	}
 
@@ -813,7 +822,7 @@ impl NetAdapter for DummyAdapter {
 
 #[test]
 fn test_tor_address_parsing() {
-	use arti_client::IntoTorAddr;
+	use mwc_crates::arti_client::IntoTorAddr;
 
 	let address1 = "4vrh6vagyrw7du3vdcjk4u4g42qsb6dga6vevpds23fkgh6tw363hhyd";
 	let address2 = "v4rw3evkwyg2y7nk2rwuhcsuums75vfr2u2ssrlo6rjxueza7gbppsuz";

@@ -22,20 +22,23 @@
 
 use crate::core::hash::{DefaultHashable, Hash, Hashed};
 use crate::global::PROTOCOL_VERSION;
-use byteorder::{BigEndian, ByteOrder, ReadBytesExt};
-use bytes::Buf;
 use keychain::{BlindingFactor, Identifier, IDENTIFIER_SIZE};
-use std::fmt::{self, Debug};
-use std::io::{self, Read, Write};
-use std::{cmp, marker, string};
-use util::secp::constants::{
+use mwc_crates::byteorder::{BigEndian, ByteOrder, ReadBytesExt};
+use mwc_crates::bytes::Buf;
+use mwc_crates::secp;
+use mwc_crates::secp::constants::{
 	AGG_SIGNATURE_SIZE, COMPRESSED_PUBLIC_KEY_SIZE, MAX_PROOF_SIZE, PEDERSEN_COMMITMENT_SIZE,
 	SECRET_KEY_SIZE,
 };
-use util::secp::key::PublicKey;
-use util::secp::pedersen::{Commitment, RangeProof};
-use util::secp::Signature;
-use util::secp::{ContextFlag, Secp256k1};
+use mwc_crates::secp::key::PublicKey;
+use mwc_crates::secp::pedersen::{Commitment, RangeProof};
+use mwc_crates::secp::Signature;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
+use std::fmt::{self, Debug};
+use std::io::{self, Read, Write};
+use std::{cmp, marker, string};
 
 /// Serialization size limit for a single chunk/object or array.
 /// WARNING!!! You can increase the number, but never decrease
@@ -46,6 +49,7 @@ pub const READ_VEC_SIZE_LIMIT: u64 = 100_000;
 
 /// Possible errors deriving from serializing or deserializing.
 #[derive(thiserror::Error, Clone, Eq, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum Error {
 	/// Wraps an io error produced when reading or writing
 	#[error("Serialization IO error {0}, {1:?}")]
@@ -59,7 +63,7 @@ pub enum Error {
 	),
 	/// Wraps secp256k1 error
 	#[error("Serialization Secp error, {0}")]
-	SecpError(util::secp::Error),
+	SecpError(secp::Error),
 	/// Expected a given value that wasn't found
 	#[error("Unexpected Data, expected {expected:?}, got {received:?}")]
 	UnexpectedData {
@@ -112,8 +116,8 @@ impl From<io::ErrorKind> for Error {
 	}
 }
 
-impl From<util::secp::Error> for Error {
-	fn from(e: util::secp::Error) -> Error {
+impl From<secp::Error> for Error {
+	fn from(e: secp::Error) -> Error {
 		Error::SecpError(e)
 	}
 }
@@ -346,6 +350,7 @@ where
 /// We may speak multiple versions to various peers and a potentially *different*
 /// version for our local db.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialOrd, PartialEq, Serialize)]
+#[serde(crate = "serde")]
 pub struct ProtocolVersion(pub u32);
 
 impl ProtocolVersion {

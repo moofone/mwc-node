@@ -15,16 +15,14 @@
 
 mod chain_test_helper;
 use self::chain_test_helper::{clean_output_dir, init_chain, mine_chain};
-use chain::Error;
-use chain::Tip;
-use mwc_chain as chain;
+use mwc_chain::Error;
+use mwc_chain::Tip;
 use mwc_core::core::hash::Hashed;
-use mwc_util as util;
 
 #[test]
 fn check_known() {
 	let chain_dir = ".mwc.check_known";
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	clean_output_dir(chain_dir);
 
 	// mine some blocks
@@ -41,7 +39,7 @@ fn check_known() {
 	// attempt to reprocess latest block
 	{
 		let chain = init_chain(chain_dir, genesis.clone());
-		let res = chain.process_block(latest.clone(), chain::Options::NONE);
+		let res = chain.process_block(latest.clone(), mwc_chain::Options::NONE);
 		assert_eq!(
 			res.unwrap_err(),
 			Error::Unfit("duplicate block".to_string())
@@ -51,7 +49,7 @@ fn check_known() {
 	// attempt to reprocess genesis block
 	{
 		let chain = init_chain(chain_dir, genesis.clone());
-		let res = chain.process_block(genesis.clone(), chain::Options::NONE);
+		let res = chain.process_block(genesis.clone(), mwc_chain::Options::NONE);
 		assert_eq!(
 			res.unwrap_err(),
 			Error::Unfit("duplicate block".to_string())
@@ -73,7 +71,7 @@ fn check_known() {
 	{
 		let chain = init_chain(chain_dir, genesis.clone());
 		let head = chain
-			.process_block(latest.clone(), chain::Options::NONE)
+			.process_block(latest.clone(), mwc_chain::Options::NONE)
 			.unwrap();
 		assert_eq!(head, Some(Tip::from_header(&latest.header)));
 	}

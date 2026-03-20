@@ -28,12 +28,16 @@ use crate::pow::{verify_size, Difficulty, Proof, ProofOfWork};
 use crate::ser::{
 	self, deserialize_default, serialize_default, PMMRable, Readable, Reader, Writeable, Writer,
 };
-use chrono::prelude::{DateTime, Utc};
-use chrono::Duration;
 use keychain::{self, BlindingFactor};
+use mwc_crates::chrono;
+use mwc_crates::chrono::prelude::{DateTime, Utc};
+use mwc_crates::chrono::Duration;
+use mwc_crates::log::{error, trace};
+use mwc_crates::secp;
+use mwc_crates::secp::Secp256k1;
+use mwc_crates::serde::{self, Serialize};
+use mwc_crates::thiserror;
 use util::from_hex;
-use util::secp;
-use util::secp::Secp256k1;
 
 /// Errors thrown by Block validation
 #[derive(thiserror::Error, Debug, Clone, Eq, PartialEq)]
@@ -183,6 +187,7 @@ impl Hashed for HeaderEntry {
 
 /// Some type safety around header versioning.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Serialize)]
+#[serde(crate = "serde")]
 pub struct HeaderVersion(pub u16);
 
 impl From<HeaderVersion> for u16 {
@@ -206,6 +211,7 @@ impl Readable for HeaderVersion {
 
 /// Block header, fairly standard compared to other blockchains.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(crate = "serde")]
 pub struct BlockHeader {
 	/// Version of the block
 	pub version: HeaderVersion,
@@ -521,6 +527,7 @@ impl Readable for UntrustedBlockHeader {
 /// bitcoin's schedule) and expressed as a global transaction fee (added v.H),
 /// additive to the total of fees ever collected.
 #[derive(Debug, Clone, Serialize)]
+#[serde(crate = "serde")]
 pub struct Block {
 	/// The header with metadata and commitments to the rest of the data
 	pub header: BlockHeader,

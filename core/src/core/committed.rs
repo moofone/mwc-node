@@ -16,15 +16,21 @@
 //! The Committed trait and associated errors.
 
 use keychain::BlindingFactor;
+use mwc_crates::crossbeam;
+use mwc_crates::num_cpus;
+use mwc_crates::secp;
+use mwc_crates::secp::key::SecretKey;
+use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::secp::Secp256k1;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
 use std::cmp;
 use std::sync::Arc;
-use util::secp::key::SecretKey;
-use util::secp::pedersen::Commitment;
-use util::secp::Secp256k1;
-use util::{secp, secp_static};
+use util::secp_static;
 
 /// Errors from summing and verifying kernel excesses via committed trait.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum Error {
 	/// Keychain related error.
 	#[error("Keychain error {0}")]

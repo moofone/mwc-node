@@ -13,12 +13,14 @@
 // limitations under the License.
 
 //! Common storage-related types
-use tempfile::tempfile;
+use mwc_crates::memmap;
+use mwc_crates::tempfile::tempfile;
 
-use crate::mwc_core::ser::{
+use mwc_core::ser::{
 	self, BinWriter, DeserializationMode, ProtocolVersion, Readable, Reader, StreamingReader,
 	Writeable, Writer,
 };
+use mwc_crates::log::debug;
 use std::fmt::Debug;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, BufWriter, Seek, SeekFrom, Write};

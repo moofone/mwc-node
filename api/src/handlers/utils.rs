@@ -13,13 +13,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain;
-use crate::chain::types::CommitPos;
-use crate::core::core::OutputIdentifier;
 use crate::rest::*;
 use crate::types::*;
-use crate::util;
-use crate::util::secp::pedersen::Commitment;
+use mwc_chain::types::CommitPos;
+use mwc_core::core::OutputIdentifier;
+use mwc_crates::secp::pedersen::Commitment;
 use std::sync::{Arc, Weak};
 
 // All handlers use `Weak` references instead of `Arc` to avoid cycles that
@@ -32,10 +30,10 @@ pub fn w<T>(weak: &Weak<T>) -> Result<Arc<T>, Error> {
 
 /// Internal function to retrieves an output by a given commitment
 fn get_unspent(
-	chain: &Arc<chain::Chain>,
+	chain: &Arc<mwc_chain::Chain>,
 	id: &str,
 ) -> Result<Option<(OutputIdentifier, CommitPos)>, Error> {
-	let c = util::from_hex(id)
+	let c = mwc_util::from_hex(id)
 		.map_err(|_| Error::Argument(format!("Not a valid commitment: {}", id)))?;
 	let commit = Commitment::from_vec(c);
 	let res = chain.get_unspent(commit)?;
@@ -44,7 +42,7 @@ fn get_unspent(
 
 /// Retrieves an output from the chain given a commitment.
 pub fn get_output(
-	chain: &Weak<chain::Chain>,
+	chain: &Weak<mwc_chain::Chain>,
 	id: &str,
 ) -> Result<Option<(Output, OutputIdentifier)>, Error> {
 	let chain = w(chain)?;
@@ -61,7 +59,7 @@ pub fn get_output(
 
 /// Retrieves an output from the chain given a commit id (a tiny bit iteratively)
 pub fn get_output_v2(
-	chain: &Weak<chain::Chain>,
+	chain: &Weak<mwc_chain::Chain>,
 	id: &str,
 	include_proof: bool,
 	include_merkle_proof: bool,

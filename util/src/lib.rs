@@ -22,20 +22,12 @@
 #![deny(unused_mut)]
 #![warn(missing_docs)]
 
-#[macro_use]
-extern crate log;
-#[macro_use]
-extern crate lazy_static;
-#[macro_use]
-extern crate serde_derive;
-
 mod ov3;
+use mwc_crates::base64;
 pub use ov3::OnionV3Address;
-pub use ov3::OnionV3Error as OnionV3AddressError;
+pub use ov3::OnionV3Error;
 
 // Re-export so only has to be included once
-pub use secp256k1zkp as secp;
-
 // Logging related
 pub mod logger;
 pub use crate::logger::{init_logger, init_test_logger};
@@ -50,8 +42,6 @@ pub use crate::types::ZeroingString;
 pub mod macros;
 
 // other utils
-#[allow(unused_imports)]
-use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 mod hex;
@@ -71,11 +61,6 @@ pub use crate::async_runtime::global_runtime;
 pub use crate::async_runtime::run_global_async_block;
 
 pub use crate::logger::is_console_output_enabled;
-
-pub extern crate tokio;
-pub extern crate tokio_rustls;
-pub extern crate tokio_socks;
-pub extern crate tokio_util;
 
 /// Encapsulation of a RwLock<Option<T>> for one-time initialization.
 /// This implementation will purposefully fail hard if not used

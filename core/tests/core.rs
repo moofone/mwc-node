@@ -17,20 +17,19 @@
 
 pub mod common;
 
-use self::core::core::block::BlockHeader;
-use self::core::core::block::Error::KernelLockHeight;
-use self::core::core::hash::{Hashed, ZERO_HASH};
-use self::core::core::{
+use crate::common::{new_block, tx1i1o, tx1i2o, tx2i1o};
+use keychain::{BlindingFactor, ExtKeychain, Keychain};
+use mwc_core::core::block::BlockHeader;
+use mwc_core::core::block::Error::KernelLockHeight;
+use mwc_core::core::hash::{Hashed, ZERO_HASH};
+use mwc_core::core::{
 	aggregate, deaggregate, FeeFields, KernelFeatures, Output, OutputFeatures, OutputIdentifier,
 	Transaction, TxKernel, Weighting,
 };
-use self::core::libtx::build::{self, initial_tx, input, output, with_excess};
-use self::core::libtx::{aggsig, ProofBuilder};
-use self::core::{global, ser};
-use crate::common::{new_block, tx1i1o, tx1i2o, tx2i1o};
-use keychain::{BlindingFactor, ExtKeychain, Keychain};
-use mwc_core as core;
-use util::secp::{ContextFlag, Secp256k1};
+use mwc_core::libtx::build::{self, initial_tx, input, output, with_excess};
+use mwc_core::libtx::{aggsig, ProofBuilder};
+use mwc_core::{global, ser};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 
 // Setup test with AutomatedTesting chain_type;
 fn test_setup() {

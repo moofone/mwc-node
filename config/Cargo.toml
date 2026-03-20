@@ -10,17 +10,8 @@ workspace = ".."
 edition = "2018"
 
 [dependencies]
-rand = "0.6"
-serde = "1"
-serde_derive = "1"
-toml = "0.5"
-dirs = "2.0"
-thiserror = "1"
-
+mwc_crates = { path = "../mwc_crates", version = "6.0.1" }
 mwc_core = { path = "../core", version = "6.0.1" }
 mwc_servers = { path = "../servers", version = "6.0.1" }
 mwc_p2p = { path = "../p2p", version = "6.0.1" }
 mwc_util = { path = "../util", version = "6.0.1" }
-
-[dev-dependencies]
-pretty_assertions = "0.6.1"

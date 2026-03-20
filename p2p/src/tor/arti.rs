@@ -16,20 +16,34 @@ use crate::network_status;
 use crate::tor::arti;
 use crate::types::TorConfig;
 use crate::Error;
-use arti_client::config::pt::TransportConfigBuilder;
-use arti_client::config::BridgeConfigBuilder;
-use arti_client::{BootstrapBehavior, TorClient, TorClientConfig};
-use chrono::Utc;
-use futures::future::{select, Either};
-use futures::StreamExt;
-use lazy_static::lazy_static;
-use mwc_util::secp::rand::Rng;
-use mwc_util::tokio;
-use mwc_util::tokio::runtime::{Handle, Runtime};
-use mwc_util::tokio::time::interval;
-use mwc_util::tokio_util::sync::CancellationToken;
-use rand::seq::SliceRandom;
-use safelog::DisplayRedacted;
+use mwc_crates::arti_client::config::pt::TransportConfigBuilder;
+use mwc_crates::arti_client::config::BridgeConfigBuilder;
+use mwc_crates::arti_client::{BootstrapBehavior, TorClient, TorClientConfig};
+use mwc_crates::chrono::Utc;
+use mwc_crates::futures;
+use mwc_crates::futures::future::{select, Either};
+use mwc_crates::futures::StreamExt;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::log::{debug, error, info};
+use mwc_crates::rand;
+use mwc_crates::rand::seq::SliceRandom;
+use mwc_crates::rand::Rng;
+use mwc_crates::rustls;
+use mwc_crates::safelog::DisplayRedacted;
+use mwc_crates::tokio;
+use mwc_crates::tokio::runtime::{Handle, Runtime};
+use mwc_crates::tokio::time::interval;
+use mwc_crates::tokio_util::sync::CancellationToken;
+use mwc_crates::tor_config::{BoolOrAuto, ExplicitOrAuto};
+use mwc_crates::tor_error::ErrorReport;
+use mwc_crates::tor_hscrypto::pk::HsId;
+use mwc_crates::tor_hscrypto::pk::HsIdKeypair;
+use mwc_crates::tor_hsservice;
+use mwc_crates::tor_hsservice::config::OnionServiceConfigBuilder;
+use mwc_crates::tor_keymgr::config::{ArtiKeystoreKind, CfgPath};
+use mwc_crates::tor_llcrypto::pk::ed25519;
+use mwc_crates::tor_proto::client::stream::ClientStreamCtrl;
+use mwc_crates::tor_rtcompat::PreferredRuntime;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::future::Future;
@@ -42,14 +56,6 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use std::{fs, thread};
-use tor_config::{BoolOrAuto, ExplicitOrAuto};
-use tor_error::ErrorReport;
-use tor_hscrypto::pk::HsIdKeypair;
-use tor_hsservice::config::OnionServiceConfigBuilder;
-use tor_keymgr::config::{ArtiKeystoreKind, CfgPath};
-use tor_llcrypto::pk::ed25519;
-use tor_proto::client::stream::ClientStreamCtrl;
-use tor_rtcompat::PreferredRuntime;
 
 static COMMUNITY_TNLS: &[&str] = &[
 	"010D2A4DD97D7E58698FBE84788986387016AA74",
@@ -702,7 +708,7 @@ impl ArtiCore {
 		tor_client_config: TorClientConfig,
 	) -> Result<(TorClient<PreferredRuntime>, Runtime), Error> {
 		// Special runtime for the atri client. Needed because we will need to shutdown RT in order to stop the client.
-		let arti_rt = mwc_util::tokio::runtime::Builder::new_multi_thread()
+		let arti_rt = tokio::runtime::Builder::new_multi_thread()
 			.enable_all()
 			.build()
 			.map_err(|e| Error::Internal(format!("failed to start Tokio runtime, {}", e)))?;
@@ -728,8 +734,7 @@ impl ArtiCore {
 			);
 
 			let tor_client2 = tor_client.clone();
-			let mut bootstap_process =
-				mwc_util::tokio::spawn(async move { tor_client2.bootstrap().await });
+			let mut bootstap_process = tokio::spawn(async move { tor_client2.bootstrap().await });
 
 			// Waiting for bootstrap to finish, monitoring the progress
 			let mut ticker = interval(Duration::from_secs(1));
@@ -1140,14 +1145,14 @@ impl ArtiCore {
 
 /// Validate a v3 onion address (with or without ".onion").
 pub fn is_valid_onion_v3(onion: &str) -> bool {
-	tor_hscrypto::pk::HsId::from_str(onion).is_ok()
+	HsId::from_str(onion).is_ok()
 }
 
 #[test]
 #[ignore]
 fn test_arti_connection() {
-	use ed25519_dalek::ExpandedSecretKey;
-	use mwc_util::secp::{Secp256k1, SecretKey};
+	use mwc_crates::ed25519_dalek::{ExpandedSecretKey, SecretKey as DalekSecretKey};
+	use mwc_crates::secp::{ContextFlag, Secp256k1, SecretKey};
 	use std::pin::Pin;
 
 	let res = start_arti(&TorConfig::default(), Path::new("/tmp/arti/"), true, false);
@@ -1158,10 +1163,10 @@ fn test_arti_connection() {
 		String,
 		Pin<Box<dyn futures::Stream<Item = tor_hsservice::StreamRequest> + Send>>,
 	) = arti::access_arti(|tor_client| {
-		let secp = Secp256k1::with_caps(mwc_util::secp::ContextFlag::None);
+		let secp = Secp256k1::with_caps(ContextFlag::None);
 		let sec_key = SecretKey::new(&secp, &mut rand::thread_rng());
-		let sec_key = ed25519_dalek::SecretKey::from_bytes(&sec_key.0).map_err(|e| {
-			Error::TorOnionService(format!("Unable to build a DalekSecretKey, {}", e))
+		let sec_key = DalekSecretKey::from_bytes(&sec_key.0).map_err(|e| {
+			Error::TorOnionService(format!("Unable to build a ed25519_dalek::SecretKey, {}", e))
 		})?;
 		let exp_key = ExpandedSecretKey::from(&sec_key);
 		let exp_key = exp_key.to_bytes();

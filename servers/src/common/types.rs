@@ -14,23 +14,22 @@
 // limitations under the License.
 
 //! Server types
+use mwc_crates::rand;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::serde_json;
+use mwc_crates::thiserror;
 use std::convert::From;
 use std::sync::Arc;
 
-use chrono::prelude::Utc;
-use rand::prelude::*;
+use mwc_crates::chrono::prelude::Utc;
+use mwc_crates::rand::prelude::*;
 
-use crate::api;
-use crate::chain;
-use crate::core::global::ChainTypes;
-use crate::core::{core, libtx, pow};
-use crate::keychain;
-use crate::p2p;
-use crate::pool;
-use crate::pool::types::DandelionConfig;
-use crate::store;
 use mwc_core::global;
+use mwc_core::global::ChainTypes;
+use mwc_core::{core, libtx, pow};
+use mwc_crates::log::info;
 use mwc_p2p::types::TorConfig;
+use mwc_pool::types::DandelionConfig;
 use std::collections::HashSet;
 
 /// Error type wrapping underlying module errors.
@@ -44,25 +43,25 @@ pub enum Error {
 	LibTx(libtx::Error),
 	/// Error originating from the db storage.
 	#[error("Db Store error, {0}")]
-	Store(store::Error),
+	Store(mwc_store::Error),
 	/// Error originating from the blockchain implementation.
 	#[error("Blockchain error, {0}")]
-	Chain(chain::Error),
+	Chain(mwc_chain::Error),
 	/// Error originating from the peer-to-peer network.
 	#[error("P2P error, {0}")]
-	P2P(p2p::Error),
+	P2P(mwc_p2p::Error),
 	/// Error originating from HTTP API calls.
 	#[error("Http API error, {0}")]
-	API(api::Error),
+	API(mwc_api::Error),
 	/// Error originating from the cuckoo miner
 	#[error("Cuckoo miner error, {0}")]
 	Cuckoo(pow::Error),
 	/// Error originating from the transaction pool.
 	#[error("Tx Pool error, {0}")]
-	Pool(pool::PoolError),
+	Pool(mwc_pool::PoolError),
 	/// Error originating from the keychain.
 	#[error("Keychain error, {0}")]
-	Keychain(keychain::Error),
+	Keychain(mwc_keychain::Error),
 	/// Invalid Arguments.
 	#[error("Invalid argument, {0}")]
 	ArgumentError(String),
@@ -85,8 +84,8 @@ impl From<core::block::Error> for Error {
 		Error::Core(e)
 	}
 }
-impl From<chain::Error> for Error {
-	fn from(e: chain::Error) -> Error {
+impl From<mwc_chain::Error> for Error {
+	fn from(e: mwc_chain::Error) -> Error {
 		Error::Chain(e)
 	}
 }
@@ -95,8 +94,8 @@ impl From<std::io::Error> for Error {
 		Error::IOError(e)
 	}
 }
-impl From<p2p::Error> for Error {
-	fn from(e: p2p::Error) -> Error {
+impl From<mwc_p2p::Error> for Error {
+	fn from(e: mwc_p2p::Error) -> Error {
 		Error::P2P(e)
 	}
 }
@@ -107,26 +106,26 @@ impl From<pow::Error> for Error {
 	}
 }
 
-impl From<store::Error> for Error {
-	fn from(e: store::Error) -> Error {
+impl From<mwc_store::Error> for Error {
+	fn from(e: mwc_store::Error) -> Error {
 		Error::Store(e)
 	}
 }
 
-impl From<api::Error> for Error {
-	fn from(e: api::Error) -> Error {
+impl From<mwc_api::Error> for Error {
+	fn from(e: mwc_api::Error) -> Error {
 		Error::API(e)
 	}
 }
 
-impl From<pool::PoolError> for Error {
-	fn from(e: pool::PoolError) -> Error {
+impl From<mwc_pool::PoolError> for Error {
+	fn from(e: mwc_pool::PoolError) -> Error {
 		Error::Pool(e)
 	}
 }
 
-impl From<keychain::Error> for Error {
-	fn from(e: keychain::Error) -> Error {
+impl From<mwc_keychain::Error> for Error {
+	fn from(e: mwc_keychain::Error) -> Error {
 		Error::Keychain(e)
 	}
 }
@@ -139,6 +138,7 @@ impl From<libtx::Error> for Error {
 
 /// Type of seeding the server will use to find other peers on the network.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub enum ChainValidationMode {
 	/// Run full chain validation after processing every block.
 	EveryBlock,
@@ -156,6 +156,7 @@ impl Default for ChainValidationMode {
 /// Full server configuration, aggregating configurations required for the
 /// different components.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub struct ServerConfig {
 	/// Directory under which the rocksdb stores will be created
 	pub db_root: String,
@@ -223,15 +224,15 @@ pub struct ServerConfig {
 	pub libp2p_port: Option<u16>,
 
 	/// Configuration for the peer-to-peer server
-	pub p2p_config: p2p::P2PConfig,
+	pub p2p_config: mwc_p2p::P2PConfig,
 
 	/// Transaction pool configuration
 	#[serde(default)]
-	pub pool_config: pool::PoolConfig,
+	pub pool_config: mwc_pool::PoolConfig,
 
 	/// Dandelion configuration
 	#[serde(default)]
-	pub dandelion_config: pool::DandelionConfig,
+	pub dandelion_config: DandelionConfig,
 
 	/// Configuration for the mining daemon
 	#[serde(default)]
@@ -255,13 +256,13 @@ impl Default for ServerConfig {
 			foreign_api_secret_path: Some(".foreign_api_secret".to_string()),
 			tls_certificate_file: None,
 			tls_certificate_key: None,
-			p2p_config: p2p::P2PConfig::default(),
-			dandelion_config: pool::DandelionConfig::default(),
+			p2p_config: mwc_p2p::P2PConfig::default(),
+			dandelion_config: DandelionConfig::default(),
 			stratum_mining_config: StratumServerConfig::default(),
 			chain_type: ChainTypes::default(),
 			archive_mode: Some(false),
 			chain_validation_mode: ChainValidationMode::default(),
-			pool_config: pool::PoolConfig::default(),
+			pool_config: mwc_pool::PoolConfig::default(),
 			skip_sync_wait: Some(false),
 			invalid_block_hashes: Some(vec![]),
 			duration_sync_short: Some(30),
@@ -280,6 +281,7 @@ impl Default for ServerConfig {
 
 /// Stratum (Mining server) configuration
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub struct StratumServerConfig {
 	/// Run a stratum mining server (the only way to communicate to mine this
 	/// node via mwc-miner
@@ -387,6 +389,7 @@ impl Default for StratumServerConfig {
 
 /// Web hooks configuration
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct WebHooksConfig {
 	/// url to POST transaction data when a new transaction arrives from a peer
 	pub tx_received_url: Option<String>,
@@ -464,7 +467,7 @@ pub struct DandelionEpoch {
 	// Are we in "stem" mode or "fluff" mode for this epoch?
 	is_stem: bool,
 	// Our current Dandelion relay peer (effective for this epoch).
-	relay_peer: Option<Arc<p2p::Peer>>,
+	relay_peer: Option<Arc<mwc_p2p::Peer>>,
 	// App session id
 	context_id: u32,
 }
@@ -496,7 +499,7 @@ impl DandelionEpoch {
 	/// Transition to next Dandelion epoch.
 	/// Select stem/fluff based on configured stem_probability.
 	/// Choose a new outbound stem relay peer.
-	pub fn next_epoch(&mut self, peers: &Arc<p2p::Peers>) {
+	pub fn next_epoch(&mut self, peers: &Arc<mwc_p2p::Peers>) {
 		self.start_time = Some(Utc::now().timestamp());
 		let my_fee_base = global::get_accept_fee_base(self.context_id);
 		self.relay_peer = peers
@@ -530,7 +533,7 @@ impl DandelionEpoch {
 
 	/// What is our current relay peer?
 	/// If it is not connected then choose a new one.
-	pub fn relay_peer(&mut self, peers: &Arc<p2p::Peers>) -> Option<Arc<p2p::Peer>> {
+	pub fn relay_peer(&mut self, peers: &Arc<mwc_p2p::Peers>) -> Option<Arc<mwc_p2p::Peer>> {
 		let mut update_relay = false;
 		if let Some(peer) = &self.relay_peer {
 			if !peer.is_connected() {

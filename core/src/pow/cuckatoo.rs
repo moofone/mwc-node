@@ -16,8 +16,8 @@ use crate::global;
 use crate::pow::common::{CuckooParams, Link};
 use crate::pow::error::Error;
 use crate::pow::{PoWContext, Proof};
-use byteorder::{BigEndian, WriteBytesExt};
-use croaring::Bitmap;
+use mwc_crates::byteorder::{BigEndian, WriteBytesExt};
+use mwc_crates::croaring::Bitmap;
 use std::mem;
 use util::ToHex;
 

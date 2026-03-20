@@ -14,6 +14,7 @@
 
 use mwc_chain::Chain;
 use mwc_core::core::hash::Hash;
+use mwc_crates::log::debug;
 use mwc_p2p::{PeerAddr, Peers};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;

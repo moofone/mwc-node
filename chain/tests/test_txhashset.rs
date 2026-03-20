@@ -13,18 +13,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_chain as chain;
-use mwc_core as core;
-
-use mwc_util as util;
-
-use crate::chain::store::ChainStore;
-use crate::chain::txhashset;
-use crate::core::core::hash::Hashed;
-use crate::core::core::BlockHeader;
-use crate::core::global;
-use crate::util::file;
-use mwc_util::secp::{ContextFlag, Secp256k1};
+use mwc_chain::store::ChainStore;
+use mwc_chain::txhashset;
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::BlockHeader;
+use mwc_core::global;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
+use mwc_util::file;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

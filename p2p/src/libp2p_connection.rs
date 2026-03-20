@@ -16,6 +16,12 @@
 //! the peer-to-peer server, the blockchain and the transaction pool) and acts
 //! as a facade.
 
+use mwc_crates::ed25519_dalek;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::rand;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::serde_json;
+use mwc_crates::tokio;
 use mwc_libp2p::core::Multiaddr;
 use mwc_libp2p::{
 	core::{
@@ -41,20 +47,20 @@ use mwc_libp2p::gossipsub::{Gossipsub, MessageAcceptance, TopicHash};
 use crate::mwc_core::global;
 use crate::types::Error;
 use crate::PeerAddr;
-use async_std::task;
-use chrono::Utc;
-use ed25519_dalek::PublicKey as DalekPublicKey;
-use futures::{future, prelude::*};
 use mwc_core::core::hash::Hash;
 use mwc_core::core::TxKernel;
 use mwc_core::libtx::aggsig;
+use mwc_crates::async_std::task;
+use mwc_crates::chrono::Utc;
+use mwc_crates::futures::{future, prelude::*};
+use mwc_crates::log::{debug, error, info, warn};
+use mwc_crates::rand::seq::SliceRandom;
+use mwc_crates::rand::Rng;
+use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::secp::{ContextFlag, Message, Secp256k1, Signature};
 use mwc_libp2p::core::network::NetworkInfo;
-use mwc_util::secp::pedersen::Commitment;
-use mwc_util::secp::rand::Rng;
-use mwc_util::secp::{ContextFlag, Message, Secp256k1, Signature};
 use mwc_util::RwLock;
-use mwc_util::{Mutex, OnionV3Address, OnionV3AddressError, ToHex};
-use rand::seq::SliceRandom;
+use mwc_util::{Mutex, OnionV3Address, OnionV3Error, ToHex};
 use std::collections::VecDeque;
 use std::convert::TryInto;
 use std::sync::Arc;
@@ -75,6 +81,7 @@ impl mwc_libp2p::core::Executor for TokioExecutor {
 
 /// Message that was received from libp2p gossipsub network
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct ReceivedMessage {
 	/// Unix timestamp when this message was received
 	pub timestamp: i64,
@@ -697,7 +704,7 @@ pub async fn run_libp2p_node(
 										let tor_address =
 											peers.0.remove(rng.gen::<usize>() % peers.0.len());
 
-										let res: Result<OnionV3Address, OnionV3AddressError> =
+										let res: Result<OnionV3Address, OnionV3Error> =
 											tor_address.as_str().try_into();
 										let p = match res {
 											Ok(onion_addr) => match onion_addr.to_ed25519() {
@@ -832,7 +839,7 @@ pub fn validate_integrity_message(
 	};
 
 	// Checking if public key match the signature.
-	let sender_address_pk = match DalekPublicKey::from_bytes(&ser.pop_vec()) {
+	let sender_address_pk = match ed25519_dalek::PublicKey::from_bytes(&ser.pop_vec()) {
 		Ok(pk) => pk,
 		Err(e) => {
 			debug!(
@@ -971,7 +978,7 @@ pub fn read_message_data(message: &Vec<u8>) -> Vec<u8> {
 /// message_data - message to send, that is written into the package
 pub fn build_integrity_message(
 	kernel_excess: &Commitment,
-	tor_pk: &DalekPublicKey,
+	tor_pk: &ed25519_dalek::PublicKey,
 	signature: &Signature,
 	message_data: &[u8],
 	secp: &Secp256k1,
@@ -991,8 +998,8 @@ pub fn build_integrity_message(
 #[ignore]
 fn test_integrity() -> Result<(), Error> {
 	use mwc_core::core::KernelFeatures;
+	use mwc_crates::secp::ContextFlag;
 	use mwc_util::from_hex;
-	use mwc_util::secp::ContextFlag;
 
 	// It is peer form wallet's test. We know commit and signature for it.
 	let peer_id = PeerId::from_bytes( &from_hex("000100220020720661bf2f0d7c81c2980db83bb973be2816cf5a0da2da9aacd0ad47d534215c001c2f6f6e696f6e332f776861745f657665725f616464726573733a3737").unwrap() ).unwrap();

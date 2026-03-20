@@ -15,9 +15,11 @@
 // Derived from https://github.com/apoelstra/rust-jsonrpc
 
 //! JSON RPC Client functionality
+use mwc_crates::hyper;
+use mwc_crates::serde;
+use mwc_crates::serde::{Deserialize, Serialize};
+use mwc_crates::serde_json;
 use std::{error, fmt};
-
-use serde::{Deserialize, Serialize};
 
 /// Builds a request
 pub fn build_request<'a, 'b>(name: &'a str, params: &'b serde_json::Value) -> Request<'a, 'b> {
@@ -30,6 +32,7 @@ pub fn build_request<'a, 'b>(name: &'a str, params: &'b serde_json::Value) -> Re
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(crate = "serde")]
 /// A JSONRPC request object
 pub struct Request<'a, 'b> {
 	/// The name of the RPC call
@@ -43,6 +46,7 @@ pub struct Request<'a, 'b> {
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(crate = "serde")]
 /// A JSONRPC response object
 pub struct Response {
 	/// A result if there is one, or null
@@ -213,6 +217,7 @@ pub enum StandardError {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(crate = "serde")]
 /// A JSONRPC error object
 pub struct RpcError {
 	/// The integer identifier of the error

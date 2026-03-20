@@ -14,18 +14,19 @@
 // limitations under the License.
 
 use super::utils::w;
-use crate::core::core::hash::Hashed;
-use crate::core::core::Transaction;
-use crate::core::ser::{self, DeserializationMode, ProtocolVersion};
-use crate::pool::{self, BlockChain, PoolAdapter, PoolEntry};
 use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::types::*;
-use crate::util;
 use crate::web::*;
-use hyper::{Body, Request, StatusCode};
 use mwc_core::core::hash::Hash;
-use mwc_util::secp::{ContextFlag, Secp256k1};
+use mwc_core::core::hash::Hashed;
+use mwc_core::core::Transaction;
+use mwc_core::ser::{self, DeserializationMode, ProtocolVersion};
+use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::log::info;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_pool::{self, BlockChain, PoolAdapter, PoolEntry};
 use std::sync::RwLock;
 use std::sync::Weak;
 
@@ -36,7 +37,7 @@ where
 	B: BlockChain,
 	P: PoolAdapter,
 {
-	pub tx_pool: Weak<RwLock<pool::TransactionPool<B, P>>>,
+	pub tx_pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 }
 
 impl<B, P> Handler for PoolInfoHandler<B, P>
@@ -59,7 +60,7 @@ where
 	B: BlockChain,
 	P: PoolAdapter,
 {
-	pub tx_pool: Weak<RwLock<pool::TransactionPool<B, P>>>,
+	pub tx_pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 }
 
 impl<B, P> PoolHandler<B, P>
@@ -90,7 +91,7 @@ where
 		secp: &Secp256k1,
 	) -> Result<(), Error> {
 		let pool_arc = w(&self.tx_pool)?;
-		let source = pool::TxSource::PushApi;
+		let source = mwc_pool::TxSource::PushApi;
 		info!(
 			"Pushing transaction {} to pool (inputs: {}, outputs: {}, kernels: {}, fluff: {:?})",
 			tx.hash().unwrap_or(Hash::default()),
@@ -120,6 +121,7 @@ where
 }
 /// Dummy wrapper for the hex-encoded serialized transaction.
 #[derive(Serialize, Deserialize)]
+#[serde(crate = "serde")]
 struct TxWrapper {
 	tx_hex: String,
 }
@@ -131,11 +133,11 @@ where
 	B: BlockChain,
 	P: PoolAdapter,
 {
-	pub tx_pool: Weak<RwLock<pool::TransactionPool<B, P>>>,
+	pub tx_pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 }
 
 async fn update_pool<B, P>(
-	pool: Weak<RwLock<pool::TransactionPool<B, P>>>,
+	pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 	req: Request<Body>,
 	secp: &Secp256k1,
 ) -> Result<(), Error>
@@ -148,7 +150,7 @@ where
 	let fluff = params.get("fluff").is_some();
 
 	let wrapper: TxWrapper = parse_body(req).await?;
-	let tx_bin = util::from_hex(&wrapper.tx_hex).map_err(|e| {
+	let tx_bin = mwc_util::from_hex(&wrapper.tx_hex).map_err(|e| {
 		Error::RequestError(format!(
 			"Unable to decode transaction hex {}, {}",
 			wrapper.tx_hex, e
@@ -174,7 +176,7 @@ where
 		))
 	})?;
 
-	let source = pool::TxSource::PushApi;
+	let source = mwc_pool::TxSource::PushApi;
 	info!(
 		"Pushing transaction {} to pool (inputs: {}, outputs: {}, kernels: {})",
 		tx.hash().unwrap_or(Hash::default()),

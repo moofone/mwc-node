@@ -15,6 +15,7 @@
 // sync_utils contain banch of shared between mutiple sync modules routines
 // Normally we would put that into the base class, but rust doesn't support that.
 
+use mwc_crates::log::{debug, warn};
 use mwc_p2p::{PeerAddr, Peers, ReasonForBan};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;

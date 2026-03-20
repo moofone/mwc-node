@@ -1,9 +1,22 @@
-use mwc_api as api;
-use mwc_util as util;
+// Copyright 2026 The MWC Developers
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 
-use crate::api::*;
-use hyper::{Body, Request, StatusCode};
+use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::serde_json;
+
 use mwc_api::client::HttpClient;
+use mwc_api::*;
 use mwc_core::global;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -69,7 +82,7 @@ fn build_router() -> Router {
 fn test_start_api() {
 	global::set_local_chain_type(global::ChainTypes::Floonet);
 	global::set_local_nrd_enabled(false);
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	let mut server = ApiServer::new();
 	let mut router = build_router();
 	let counter = Arc::new(CounterMiddleware::new());
@@ -95,7 +108,7 @@ fn test_start_api() {
 fn test_start_api_tls() {
 	global::set_local_chain_type(global::ChainTypes::Floonet);
 	global::set_local_nrd_enabled(false);
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	let tls_conf = TLSConfig::new(
 		"tests/fullchain.pem".to_string(),
 		"tests/privkey.pem".to_string(),
@@ -110,7 +123,7 @@ fn test_start_api_tls() {
 	assert!(!server.stop());
 }
 
-fn request_with_retry(context_id: u32, url: &str) -> Result<Vec<String>, api::Error> {
+fn request_with_retry(context_id: u32, url: &str) -> Result<Vec<String>, mwc_api::Error> {
 	let mut tries = 0;
 	let client = HttpClient::new(context_id, Duration::from_secs(20), None);
 	loop {

@@ -15,27 +15,23 @@
 
 mod chain_test_helper;
 
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_util as util;
 use std::collections::VecDeque;
 
 use self::chain_test_helper::{clean_output_dir, genesis_block, init_chain};
-use crate::chain::{pipe, Chain, Options};
-use crate::core::core::{block, pmmr, transaction};
-use crate::core::core::{Block, FeeFields, KernelFeatures, Transaction, Weighting};
-use crate::core::libtx::{build, reward, ProofBuilder};
-use crate::core::{consensus, global, pow};
-use crate::keychain::{ExtKeychain, ExtKeychainPath, Keychain, SwitchCommitmentType};
-use chrono::Duration;
+use mwc_chain::{pipe, Chain, Options};
+use mwc_core::core::{block, pmmr, transaction};
+use mwc_core::core::{Block, FeeFields, KernelFeatures, Transaction, Weighting};
+use mwc_core::libtx::{build, reward, ProofBuilder};
+use mwc_core::{consensus, global, pow};
+use mwc_crates::chrono::Duration;
+use mwc_keychain::{ExtKeychain, ExtKeychainPath, Keychain, SwitchCommitmentType};
 
 fn build_block<K>(
 	chain: &Chain,
 	keychain: &K,
 	txs: &[Transaction],
 	skip_roots: bool,
-) -> Result<Block, chain::Error>
+) -> Result<Block, mwc_chain::Error>
 where
 	K: Keychain,
 {
@@ -68,7 +64,7 @@ where
 		reward,
 		chain.secp(),
 	)
-	.map_err(|e| chain::Error::Block(e))?;
+	.map_err(|e| mwc_chain::Error::Block(e))?;
 
 	block.header.timestamp = prev.timestamp + Duration::seconds(60);
 	block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
@@ -103,11 +99,11 @@ where
 }
 
 #[test]
-fn process_block_cut_through() -> Result<(), chain::Error> {
+fn process_block_cut_through() -> Result<(), mwc_chain::Error> {
 	let chain_dir = ".mwc.cut_through";
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	clean_output_dir(chain_dir);
 
 	let keychain = ExtKeychain::from_random_seed(false)?;
@@ -166,7 +162,7 @@ fn process_block_cut_through() -> Result<(), chain::Error> {
 	// Transaction will not validate against the chain (utxo).
 	assert_eq!(
 		chain.validate_tx(&tx),
-		Err(chain::Error::DuplicateCommitment(commit)),
+		Err(mwc_chain::Error::DuplicateCommitment(commit)),
 	);
 
 	// Build a block with this single invalid transaction.
@@ -200,7 +196,7 @@ fn process_block_cut_through() -> Result<(), chain::Error> {
 			pipe::process_blocks_series(0, &vec![block], &mut ctx, &mut cache_values, chain.secp());
 		assert_eq!(
 			res,
-			Err(chain::Error::Block(block::Error::Transaction(
+			Err(mwc_chain::Error::Block(block::Error::Transaction(
 				transaction::Error::CutThrough
 			)))
 		);

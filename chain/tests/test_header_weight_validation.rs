@@ -13,24 +13,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_keychain as keychain;
 use std::collections::VecDeque;
 
 mod chain_test_helper;
 
 use self::chain_test_helper::{clean_output_dir, mine_chain};
-use crate::chain::{Chain, Error, Options};
-use crate::core::{
+use mwc_chain::{Chain, Error, Options};
+use mwc_core::{
 	consensus,
 	core::{block, Block},
 	global,
 	libtx::{reward, ProofBuilder},
 	pow,
 };
-use crate::keychain::{ExtKeychain, ExtKeychainPath, Keychain};
-use chrono::Duration;
+use mwc_crates::chrono::Duration;
+use mwc_keychain::{ExtKeychain, ExtKeychainPath, Keychain};
 
 fn build_block(chain: &Chain) -> Block {
 	let keychain = ExtKeychain::from_random_seed(false).unwrap();

@@ -15,21 +15,23 @@
 
 //! Implementation of the chain block acceptance (or refusal) pipeline.
 
-use crate::core::consensus;
-use crate::core::core::hash::{Hash, Hashed};
-use crate::core::core::Committed;
-use crate::core::core::{
-	block, Block, BlockHeader, BlockSums, HeaderVersion, OutputIdentifier, TransactionBody,
-};
-use crate::core::global;
-use crate::core::pow;
 use crate::error::Error;
 use crate::store;
 use crate::txhashset;
 use crate::types::{CommitPos, Options, Tip};
+use mwc_core::consensus;
 use mwc_core::consensus::HeaderDifficultyInfo;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::Committed;
 use mwc_core::core::Transaction;
-use mwc_util::secp::Secp256k1;
+use mwc_core::core::{
+	block, Block, BlockHeader, BlockSums, HeaderVersion, OutputIdentifier, TransactionBody,
+};
+use mwc_core::global;
+use mwc_core::pow;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::log::{debug, error, info, warn};
+use mwc_crates::secp::Secp256k1;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::iter::FromIterator;
 use std::sync::RwLock;

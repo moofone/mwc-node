@@ -13,8 +13,9 @@
 // limitations under the License.
 
 use crate::mwc_node_calls::call_mwc_node_request;
-use lazy_static::lazy_static;
-use log::info;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::libc;
+use mwc_crates::log::info;
 use safer_ffi::prelude::*;
 use std::collections::HashMap;
 use std::sync::RwLock;

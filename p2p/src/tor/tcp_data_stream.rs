@@ -16,15 +16,16 @@ use crate::tor::arti;
 use crate::tor::arti::arti_async_block;
 use crate::tor::arti_tracked::ArtiTrackedData;
 use crate::{Error, PeerAddr};
+use mwc_crates::tokio;
+use mwc_crates::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use mwc_crates::tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use mwc_crates::tokio::net::TcpStream;
+use mwc_crates::tor_proto::client::stream::{DataReader, DataStream, DataWriter};
 use mwc_util::run_global_async_block;
-use mwc_util::tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use mwc_util::tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use mwc_util::tokio::net::TcpStream;
 use std::io::{ErrorKind, Read, Write};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
-use tor_proto::client::stream::{DataReader, DataStream, DataWriter};
 
 pub enum TcpData {
 	Tcp(TcpStream),
@@ -160,7 +161,7 @@ impl AsyncRead for TcpData {
 	fn poll_read(
 		mut self: Pin<&mut Self>,
 		cx: &mut Context<'_>,
-		buf: &mut mwc_util::tokio::io::ReadBuf<'_>,
+		buf: &mut tokio::io::ReadBuf<'_>,
 	) -> Poll<std::io::Result<()>> {
 		match &mut *self {
 			TcpData::Tcp(s) => Pin::new(s).poll_read(cx, buf),
@@ -226,10 +227,10 @@ impl Read for TcpDataStream {
 		let read_timeout = &self.read_timeout;
 		let r = match &mut self.stream {
 			TcpData::Tcp(s) => run_global_async_block(async {
-				mwc_util::tokio::time::timeout(*read_timeout, s.read(buf)).await
+				tokio::time::timeout(*read_timeout, s.read(buf)).await
 			}),
 			TcpData::Tor(s) => arti_async_block(async {
-				mwc_util::tokio::time::timeout(*read_timeout, s.stream.read(buf)).await
+				tokio::time::timeout(*read_timeout, s.stream.read(buf)).await
 			})
 			.map_err(|_| std::io::Error::new(ErrorKind::TimedOut, "read timeout"))?,
 		};
@@ -243,10 +244,10 @@ impl Write for TcpDataStream {
 		let write_timeout = &self.write_timeout;
 		let r = match &mut self.stream {
 			TcpData::Tcp(s) => run_global_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.write(buf)).await
+				tokio::time::timeout(*write_timeout, s.write(buf)).await
 			}),
 			TcpData::Tor(s) => arti_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.stream.write(buf)).await
+				tokio::time::timeout(*write_timeout, s.stream.write(buf)).await
 			})
 			.map_err(|_| std::io::Error::new(ErrorKind::TimedOut, "write timeout"))?,
 		};
@@ -258,10 +259,10 @@ impl Write for TcpDataStream {
 		let write_timeout = &self.write_timeout;
 		let r = match &mut self.stream {
 			TcpData::Tcp(s) => run_global_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.write_all(buf)).await
+				tokio::time::timeout(*write_timeout, s.write_all(buf)).await
 			}),
 			TcpData::Tor(s) => arti_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.stream.write_all(buf)).await
+				tokio::time::timeout(*write_timeout, s.stream.write_all(buf)).await
 			})
 			.map_err(|_| std::io::Error::new(ErrorKind::TimedOut, "write_all timeout"))?,
 		};
@@ -272,10 +273,10 @@ impl Write for TcpDataStream {
 		let write_timeout = &self.write_timeout;
 		let r = match &mut self.stream {
 			TcpData::Tcp(s) => run_global_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.flush()).await
+				tokio::time::timeout(*write_timeout, s.flush()).await
 			}),
 			TcpData::Tor(s) => arti_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.stream.flush()).await
+				tokio::time::timeout(*write_timeout, s.stream.flush()).await
 			})
 			.map_err(|_| std::io::Error::new(ErrorKind::TimedOut, "write timeout"))?,
 		};
@@ -319,7 +320,7 @@ impl AsyncRead for TcpDataReadHalf {
 	fn poll_read(
 		mut self: Pin<&mut Self>,
 		cx: &mut Context<'_>,
-		buf: &mut mwc_util::tokio::io::ReadBuf<'_>,
+		buf: &mut tokio::io::ReadBuf<'_>,
 	) -> Poll<std::io::Result<()>> {
 		match &mut *self {
 			TcpDataReadHalf::Tcp(s) => Pin::new(s).poll_read(cx, buf),
@@ -367,10 +368,10 @@ impl Read for TcpDataReadHalfStream {
 		let read_timeout = &self.read_timeout;
 		match &mut self.stream {
 			TcpDataReadHalf::Tcp(s) => run_global_async_block(async {
-				mwc_util::tokio::time::timeout(*read_timeout, s.read(buf)).await
+				tokio::time::timeout(*read_timeout, s.read(buf)).await
 			}),
 			TcpDataReadHalf::Tor(s) => arti_async_block(async {
-				mwc_util::tokio::time::timeout(*read_timeout, s.stream.read(buf)).await
+				tokio::time::timeout(*read_timeout, s.stream.read(buf)).await
 			})
 			.map_err(|_| std::io::Error::new(ErrorKind::NotConnected, "read arti error"))?,
 		}
@@ -384,10 +385,10 @@ impl Write for TcpDataWriteHalfStream {
 		let write_timeout = &self.write_timeout;
 		let r = match &mut self.stream {
 			TcpDataWriteHalf::Tcp(s) => run_global_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.write(buf)).await
+				tokio::time::timeout(*write_timeout, s.write(buf)).await
 			}),
 			TcpDataWriteHalf::Tor(s) => arti_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.stream.write(buf)).await
+				tokio::time::timeout(*write_timeout, s.stream.write(buf)).await
 			})
 			.map_err(|_| std::io::Error::new(ErrorKind::NotConnected, "write arti error"))?,
 		};
@@ -399,10 +400,10 @@ impl Write for TcpDataWriteHalfStream {
 		let write_timeout = &self.write_timeout;
 		let r = match &mut self.stream {
 			TcpDataWriteHalf::Tcp(s) => run_global_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.write_all(buf)).await
+				tokio::time::timeout(*write_timeout, s.write_all(buf)).await
 			}),
 			TcpDataWriteHalf::Tor(s) => arti_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.stream.write_all(buf)).await
+				tokio::time::timeout(*write_timeout, s.stream.write_all(buf)).await
 			})
 			.map_err(|_| std::io::Error::new(ErrorKind::TimedOut, "write_all timeout"))?,
 		};
@@ -413,10 +414,10 @@ impl Write for TcpDataWriteHalfStream {
 		let write_timeout = &self.write_timeout;
 		let r = match &mut self.stream {
 			TcpDataWriteHalf::Tcp(s) => run_global_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.flush()).await
+				tokio::time::timeout(*write_timeout, s.flush()).await
 			}),
 			TcpDataWriteHalf::Tor(s) => arti_async_block(async {
-				mwc_util::tokio::time::timeout(*write_timeout, s.stream.flush()).await
+				tokio::time::timeout(*write_timeout, s.stream.flush()).await
 			})
 			.map_err(|_| std::io::Error::new(ErrorKind::NotConnected, "write arti error"))?,
 		};

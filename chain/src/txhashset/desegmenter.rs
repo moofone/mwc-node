@@ -16,20 +16,21 @@
 //! Manages the reconsitution of a txhashset from segments produced by the
 //! segmenter
 
-use crate::core::core::hash::{Hash, Hashed};
-use crate::core::core::pmmr;
-use crate::core::core::{
-	BlockHeader, BlockSums, OutputIdentifier, Segment, SegmentIdentifier, SegmentType,
-	SegmentTypeIdentifier, TxKernel,
-};
 use crate::error::Error;
 use crate::txhashset;
 use crate::txhashset::{BitmapAccumulator, BitmapChunk, TxHashSet};
 use crate::types::Tip;
-use crate::util::secp::pedersen::RangeProof;
-use crate::util::StopState;
 use crate::{pibd_params, store};
 use crate::{Chain, SyncState, SyncStatus};
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::pmmr;
+use mwc_core::core::{
+	BlockHeader, BlockSums, OutputIdentifier, Segment, SegmentIdentifier, SegmentType,
+	SegmentTypeIdentifier, TxKernel,
+};
+use mwc_crates::num_cpus;
+use mwc_crates::secp::pedersen::RangeProof;
+use mwc_util::StopState;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::sync::RwLock;
@@ -37,9 +38,10 @@ use std::sync::RwLock;
 use crate::pibd_params::PibdParams;
 use crate::txhashset::request_lookup::RequestLookup;
 use crate::txhashset::segments_cache::SegmentsCache;
-use croaring::Bitmap;
-use log::Level;
-use mwc_util::secp::{constants, Secp256k1};
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::log::Level;
+use mwc_crates::log::{debug, info, log_enabled, trace};
+use mwc_crates::secp::{constants, Secp256k1};
 
 /// Desegmenter for rebuilding a txhashset from PIBD segments
 /// Note!!! header_pmmr, txhashset & store are from the Chain. Same locking rules are applicable

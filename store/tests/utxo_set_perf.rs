@@ -13,17 +13,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use env_logger;
+use mwc_crates::chrono::prelude::Utc;
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::env_logger;
+use mwc_store::leaf_set::LeafSet;
 
-use mwc_store as store;
-
-use chrono::prelude::Utc;
 use std::fs;
 use std::time::{Duration, Instant};
-
-use croaring::Bitmap;
-
-use crate::store::leaf_set::LeafSet;
 
 pub fn as_millis(d: Duration) -> u128 {
 	d.as_secs() as u128 * 1_000 as u128 + (d.subsec_nanos() / (1_000 * 1_000)) as u128

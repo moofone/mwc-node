@@ -15,11 +15,10 @@
 
 mod common;
 
-use self::core::core::pmmr;
-use self::core::core::{Segment, SegmentIdentifier};
 use common::TestElem;
-use mwc_core as core;
+use mwc_core::core::pmmr;
 use mwc_core::core::pmmr::ReadablePMMR;
+use mwc_core::core::{Segment, SegmentIdentifier};
 
 fn test_unprunable_size(height: u8, n_leaves: u32) {
 	let size = 1u64 << height;

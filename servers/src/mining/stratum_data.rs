@@ -18,10 +18,11 @@
 // Worker Object - a connected stratum client - a miner, pool, proxy, etc...
 
 use crate::common::stats::{StratumStats, WorkerStats};
-use crate::core::consensus::graph_weight;
-use chrono::prelude::Utc;
-use futures::channel::mpsc;
-use futures::channel::oneshot;
+use mwc_core::consensus::graph_weight;
+use mwc_crates::chrono::prelude::Utc;
+use mwc_crates::futures::channel::mpsc;
+use mwc_crates::futures::channel::oneshot;
+use mwc_crates::log::error;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

@@ -16,14 +16,14 @@
 //! Sane serialization & deserialization of cryptographic structs into hex
 
 use keychain::BlindingFactor;
-use serde::{Deserialize, Deserializer, Serializer};
-use util::secp::pedersen::{Commitment, RangeProof};
+use mwc_crates::secp::pedersen::{Commitment, RangeProof};
+use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
 use util::{from_hex, ToHex};
 
 /// Serializes a secp PublicKey to and from hex
 pub mod pubkey_serde {
-	use serde::{Deserialize, Deserializer, Serializer};
-	use util::secp::key::PublicKey;
+	use mwc_crates::secp::key::PublicKey;
+	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
 	use util::{from_hex, static_secp_instance, ToHex};
 
 	///
@@ -41,7 +41,7 @@ pub mod pubkey_serde {
 	where
 		D: Deserializer<'de>,
 	{
-		use serde::de::Error;
+		use mwc_crates::serde::de::Error;
 		let static_secp = static_secp_instance();
 		let static_secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
 		String::deserialize(deserializer)
@@ -60,9 +60,10 @@ pub mod pubkey_serde {
 
 /// Serializes an Option<secp::Signature> to and from hex
 pub mod option_sig_serde {
-	use serde::de::Error;
-	use serde::{Deserialize, Deserializer, Serializer};
-	use util::{from_hex, secp, static_secp_instance, ToHex};
+	use mwc_crates::secp;
+	use mwc_crates::serde::de::Error;
+	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
+	use util::{from_hex, static_secp_instance, ToHex};
 
 	///
 	pub fn serialize<S>(sig: &Option<secp::Signature>, serializer: S) -> Result<S::Ok, S::Error>
@@ -108,9 +109,10 @@ pub mod option_sig_serde {
 
 /// Serializes an Option<secp::SecretKey> to and from hex
 pub mod option_seckey_serde {
-	use serde::de::Error;
-	use serde::{Deserialize, Deserializer, Serializer};
-	use util::{from_hex, secp, static_secp_instance, ToHex};
+	use mwc_crates::secp;
+	use mwc_crates::serde::de::Error;
+	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
+	use util::{from_hex, static_secp_instance, ToHex};
 
 	///
 	pub fn serialize<S>(
@@ -155,9 +157,10 @@ pub mod option_seckey_serde {
 
 /// Serializes a secp::Signature to and from hex
 pub mod sig_serde {
-	use serde::de::Error;
-	use serde::{Deserialize, Deserializer, Serializer};
-	use util::{from_hex, secp, static_secp_instance, ToHex};
+	use mwc_crates::secp;
+	use mwc_crates::serde::de::Error;
+	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
+	use util::{from_hex, static_secp_instance, ToHex};
 
 	///
 	pub fn serialize<S>(sig: &secp::Signature, serializer: S) -> Result<S::Ok, S::Error>
@@ -196,9 +199,9 @@ pub mod sig_serde {
 
 /// Serializes an Option<secp::Commitment> to and from hex
 pub mod option_commitment_serde {
-	use serde::de::Error;
-	use serde::{Deserialize, Deserializer, Serializer};
-	use util::secp::pedersen::Commitment;
+	use mwc_crates::secp::pedersen::Commitment;
+	use mwc_crates::serde::de::Error;
+	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
 	use util::{from_hex, ToHex};
 
 	///
@@ -232,7 +235,7 @@ pub fn blind_from_hex<'de, D>(deserializer: D) -> Result<BlindingFactor, D::Erro
 where
 	D: Deserializer<'de>,
 {
-	use serde::de::Error;
+	use mwc_crates::serde::de::Error;
 	String::deserialize(deserializer).and_then(|string| {
 		BlindingFactor::from_hex(&string).map_err(|err| {
 			Error::custom(format!(
@@ -248,7 +251,7 @@ pub fn rangeproof_from_hex<'de, D>(deserializer: D) -> Result<RangeProof, D::Err
 where
 	D: Deserializer<'de>,
 {
-	use serde::de::{Error, IntoDeserializer};
+	use mwc_crates::serde::de::{Error, IntoDeserializer};
 
 	let val = String::deserialize(deserializer).and_then(|string| {
 		from_hex(&string).map_err(|err| {
@@ -263,7 +266,7 @@ pub fn commitment_from_hex<'de, D>(deserializer: D) -> Result<Commitment, D::Err
 where
 	D: Deserializer<'de>,
 {
-	use serde::de::Error;
+	use mwc_crates::serde::de::Error;
 	String::deserialize(deserializer)
 		.and_then(|string| {
 			from_hex(&string).map_err(|err| {
@@ -291,7 +294,7 @@ where
 pub mod string_or_u64 {
 	use std::fmt;
 
-	use serde::{de, Deserializer, Serializer};
+	use mwc_crates::serde::{de, Deserializer, Serializer};
 
 	/// serialize into a string
 	pub fn serialize<T, S>(value: &T, serializer: S) -> Result<S::Ok, S::Error>
@@ -335,7 +338,7 @@ pub mod string_or_u64 {
 pub mod opt_string_or_u64 {
 	use std::fmt;
 
-	use serde::{de, Deserializer, Serializer};
+	use mwc_crates::serde::{de, Deserializer, Serializer};
 
 	/// serialize into string or none
 	pub fn serialize<T, S>(value: &Option<T>, serializer: S) -> Result<S::Ok, S::Error>
@@ -388,15 +391,15 @@ pub mod opt_string_or_u64 {
 mod test {
 	use super::*;
 	use crate::libtx::aggsig;
-	use util::secp::key::{PublicKey, SecretKey};
-	use util::secp::{Message, Signature};
+	use mwc_crates::rand::{thread_rng, Rng};
+	use mwc_crates::secp::key::{PublicKey, SecretKey};
+	use mwc_crates::secp::{Message, Signature};
+	use mwc_crates::serde::{self, Deserialize, Serialize};
+	use mwc_crates::serde_json;
 	use util::static_secp_instance;
 
-	use serde_json;
-
-	use rand::{thread_rng, Rng};
-
 	#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone)]
+	#[serde(crate = "serde")]
 	struct SerTest {
 		#[serde(with = "option_seckey_serde")]
 		pub opt_skey: Option<SecretKey>,

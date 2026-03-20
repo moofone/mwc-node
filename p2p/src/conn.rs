@@ -23,12 +23,14 @@
 
 use crate::codec::{Codec, BODY_IO_TIMEOUT};
 use crate::msg::{write_message, Consumed, Message, Msg};
-use crate::mwc_core::ser::ProtocolVersion;
 use crate::tor::tcp_data_stream::TcpDataStream;
 use crate::types::Error;
-use crate::util::RateCounter;
-use crossbeam::channel::{RecvTimeoutError, TryRecvError};
 use mwc_chain::SyncState;
+use mwc_core::ser::ProtocolVersion;
+use mwc_crates::crossbeam;
+use mwc_crates::crossbeam::channel::{RecvTimeoutError, TryRecvError};
+use mwc_crates::log::{debug, error, info, trace};
+use mwc_util::RateCounter;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

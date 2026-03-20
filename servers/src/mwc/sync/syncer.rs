@@ -13,21 +13,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain::{self, SyncState, SyncStatus};
 use crate::mwc::sync::sync_manager::SyncManager;
 use crate::mwc::sync::sync_utils::SyncRequestResponses;
-use crate::p2p;
-use crate::util::StopState;
-use chrono::Utc;
-use mwc_p2p::{Capabilities, Peer};
+use mwc_chain::{self, SyncState, SyncStatus};
+use mwc_crates::chrono::Utc;
+use mwc_crates::log::{debug, error, info};
+use mwc_p2p::{Capabilities, Peer, Peers};
+use mwc_util::StopState;
 use std::sync::Arc;
 use std::thread;
 use std::time;
 
 pub fn run_sync(
 	sync_state: Arc<SyncState>,
-	peers: Arc<p2p::Peers>,
-	chain: Arc<chain::Chain>,
+	peers: Arc<Peers>,
+	chain: Arc<mwc_chain::Chain>,
 	stop_state: Arc<StopState>,
 	sync_manager: Arc<SyncManager>,
 ) -> std::io::Result<std::thread::JoinHandle<()>> {
@@ -41,8 +41,8 @@ pub fn run_sync(
 
 pub struct SyncRunner {
 	sync_state: Arc<SyncState>,
-	peers: Arc<p2p::Peers>,
-	chain: Arc<chain::Chain>,
+	peers: Arc<Peers>,
+	chain: Arc<mwc_chain::Chain>,
 	stop_state: Arc<StopState>,
 	sync_manager: Arc<SyncManager>,
 }
@@ -50,8 +50,8 @@ pub struct SyncRunner {
 impl SyncRunner {
 	fn new(
 		sync_state: Arc<SyncState>,
-		peers: Arc<p2p::Peers>,
-		chain: Arc<chain::Chain>,
+		peers: Arc<Peers>,
+		chain: Arc<mwc_chain::Chain>,
 		stop_state: Arc<StopState>,
 		sync_manager: Arc<SyncManager>,
 	) -> SyncRunner {
@@ -64,7 +64,7 @@ impl SyncRunner {
 		}
 	}
 
-	fn wait_for_min_peers(&self) -> Result<(), chain::Error> {
+	fn wait_for_min_peers(&self) -> Result<(), mwc_chain::Error> {
 		let wait_secs = if let SyncStatus::AwaitingPeers = self.sync_state.status() {
 			30
 		} else {

@@ -17,15 +17,19 @@ use std::cmp::min;
 use std::convert::TryFrom;
 use std::time::Instant;
 
-use bit_vec::BitVec;
-use croaring::Bitmap;
+use mwc_crates::bit_vec::BitVec;
+use mwc_crates::croaring::Bitmap;
 
-use crate::core::core::hash::{DefaultHashable, Hash};
-use crate::core::core::pmmr::segment::{Segment, SegmentIdentifier, SegmentProof};
-use crate::core::core::pmmr::{self, Backend, ReadablePMMR, ReadonlyPMMR, VecBackend, PMMR};
-use crate::core::ser::{self, PMMRable, Readable, Reader, Writeable, Writer};
 use crate::error::Error;
-use enum_primitive::FromPrimitive;
+use mwc_core::core::hash::{DefaultHashable, Hash};
+use mwc_core::core::pmmr::segment::{Segment, SegmentIdentifier, SegmentProof};
+use mwc_core::core::pmmr::{self, Backend, ReadablePMMR, ReadonlyPMMR, VecBackend, PMMR};
+use mwc_core::ser::{self, PMMRable, Readable, Reader, Writeable, Writer};
+use mwc_crates::enum_primitive::FromPrimitive;
+use mwc_crates::enum_primitive::{
+	enum_from_primitive, enum_from_primitive_impl, enum_from_primitive_impl_ty,
+};
+use mwc_crates::log::debug;
 
 /// The "bitmap accumulator" allows us to commit to a specific bitmap by splitting it into
 /// fragments and inserting these fragments into an MMR to produce an overall root hash.
@@ -555,12 +559,12 @@ impl Readable for BitmapBlockSerialization {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::core::ser::{
+	use mwc_core::ser::{
 		BinReader, BinWriter, DeserializationMode, ProtocolVersion, Readable, Writeable,
 	};
-	use byteorder::ReadBytesExt;
-	use mwc_util::secp::rand::Rng;
-	use rand::thread_rng;
+	use mwc_crates::byteorder::ReadBytesExt;
+	use mwc_crates::rand::thread_rng;
+	use mwc_crates::rand::Rng;
 	use std::io::Cursor;
 
 	fn test_roundtrip(entries: usize, inverse: bool, encoding: u8, length: usize, n_blocks: usize) {

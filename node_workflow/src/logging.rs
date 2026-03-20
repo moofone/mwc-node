@@ -14,6 +14,7 @@
 
 // Loggers setup
 
+use mwc_crates::log::info;
 use mwc_util::logger::{CallbackLoggingConfig, LogEntry, LoggingConfig};
 use std::sync::mpsc;
 

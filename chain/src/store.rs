@@ -15,17 +15,18 @@
 
 //! Implements storage primitives required by the chain
 
-use crate::core::consensus::HeaderDifficultyInfo;
-use crate::core::core::hash::{Hash, Hashed};
-use crate::core::core::{Block, BlockHeader, BlockSums, Inputs};
-use crate::core::pow::Difficulty;
-use crate::core::ser::{DeserializationMode, ProtocolVersion, Readable, Writeable};
 use crate::linked_list::MultiIndex;
 use crate::types::{CommitPos, HashHeight, Tip};
-use crate::util::secp::pedersen::Commitment;
-use croaring::Bitmap;
+use mwc_core::consensus::HeaderDifficultyInfo;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::{Block, BlockHeader, BlockSums, Inputs};
+use mwc_core::pow::Difficulty;
 use mwc_core::ser;
-use mwc_store as store;
+use mwc_core::ser::{DeserializationMode, ProtocolVersion, Readable, Writeable};
+use mwc_crates::croaring;
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::log::debug;
+use mwc_crates::secp::pedersen::Commitment;
 use mwc_store::{option_to_not_found, to_key, Error};
 use std::convert::TryInto;
 use std::sync::Arc;
@@ -56,13 +57,13 @@ const BLOCKS_V3_MIGRATED: &str = "blocks_v3_migrated";
 
 /// All chain-related database operations
 pub struct ChainStore {
-	db: store::Store,
+	db: mwc_store::Store,
 }
 
 impl ChainStore {
 	/// Create new chain store
 	pub fn new(context_id: u32, db_root: &str) -> Result<ChainStore, Error> {
-		let db = store::Store::new(context_id, db_root, None, Some(STORE_SUBPATH), None)?;
+		let db = mwc_store::Store::new(context_id, db_root, None, Some(STORE_SUBPATH), None)?;
 		Ok(ChainStore { db })
 	}
 
@@ -180,7 +181,7 @@ impl ChainStore {
 /// discarded on error.
 pub struct Batch<'a> {
 	/// The underlying db instance.
-	pub db: store::Batch<'a>,
+	pub db: mwc_store::Batch<'a>,
 }
 
 impl<'a> Batch<'a> {

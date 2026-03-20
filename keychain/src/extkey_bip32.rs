@@ -31,22 +31,28 @@
 //! Modified from above to integrate into mwc and allow for different
 //! hashing algorithms if desired
 
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::thiserror;
 use std::default::Default;
 use std::fmt;
 use std::io::Cursor;
 use std::str::FromStr;
 
 use crate::mnemonic;
-use crate::util::secp::key::{PublicKey, SecretKey};
-use crate::util::secp::{self, ContextFlag, Secp256k1};
-use byteorder::{BigEndian, ByteOrder, ReadBytesExt};
+use mwc_crates::byteorder::{BigEndian, ByteOrder, ReadBytesExt};
+use mwc_crates::secp;
+use mwc_crates::secp::key::{PublicKey, SecretKey};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 
 #[allow(deprecated)]
-use digest::generic_array::GenericArray;
-use digest::Digest;
-use hmac::{Hmac, Mac, NewMac};
-use ripemd160::Ripemd160;
-use sha2::{Sha256, Sha512};
+use mwc_crates::digest::generic_array::GenericArray;
+use mwc_crates::digest::Digest;
+use mwc_crates::hmac::{Hmac, Mac, NewMac};
+use mwc_crates::ripemd160::Ripemd160;
+use mwc_crates::sha2::{Sha256, Sha512};
+use mwc_util::{
+	impl_array_newtype, impl_array_newtype_encodable, impl_array_newtype_show, impl_index_newtype,
+};
 
 use crate::base58;
 
@@ -191,6 +197,7 @@ pub struct ExtendedPubKey {
 
 /// A child number for a derived key
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum ChildNumber {
 	/// Non-hardened key
 	Normal {
@@ -283,6 +290,7 @@ impl fmt::Display for ChildNumber {
 
 /// A BIP32 error
 #[derive(thiserror::Error, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum Error {
 	/// A pk->pk derivation was attempted on a hardened key
 	#[error("cannot derive hardened key from public key")]
@@ -637,20 +645,19 @@ impl FromStr for ExtendedPubKey {
 
 #[cfg(test)]
 mod tests {
-
 	use std::str::FromStr;
 	use std::string::ToString;
 
-	use crate::util::from_hex;
-	use crate::util::secp::Secp256k1;
+	use mwc_crates::secp::Secp256k1;
+	use mwc_util::from_hex;
 
 	use super::*;
 
-	use digest::generic_array::GenericArray;
-	use digest::Digest;
-	use hmac::{Hmac, Mac};
-	use ripemd160::Ripemd160;
-	use sha2::{Sha256, Sha512};
+	use mwc_crates::digest::generic_array::GenericArray;
+	use mwc_crates::digest::Digest;
+	use mwc_crates::hmac::{Hmac, Mac};
+	use mwc_crates::ripemd160::Ripemd160;
+	use mwc_crates::sha2::{Sha256, Sha512};
 
 	/// Implementation of the above that uses the standard BIP32 Hash algorithms
 	pub struct BIP32ReferenceHasher {

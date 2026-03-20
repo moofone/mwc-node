@@ -29,11 +29,12 @@
 
 //! Base58 encoder and decoder
 
-use digest::Digest;
-use sha2::Sha256;
+use mwc_crates::digest::Digest;
+use mwc_crates::sha2::Sha256;
+use mwc_crates::thiserror;
 use std::{fmt, str};
 
-use byteorder::{ByteOrder, LittleEndian};
+use mwc_crates::byteorder::{ByteOrder, LittleEndian};
 
 /// Sha256dHash
 pub fn sha256d_hash(data: &[u8]) -> [u8; 32] {
@@ -347,7 +348,7 @@ pub fn _check_encode_slice_to_fmt(fmt: &mut fmt::Formatter<'_>, data: &[u8]) -> 
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::util::from_hex;
+	use mwc_util::from_hex;
 
 	#[test]
 	fn test_base58_encode() {

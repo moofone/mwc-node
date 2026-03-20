@@ -24,19 +24,23 @@ use crate::ser::{
 	Writeable, Writer,
 };
 use crate::{consensus, global};
-use enum_primitive::FromPrimitive;
 use keychain::{self, BlindingFactor};
-use serde::de;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use mwc_crates::enum_primitive::{
+	enum_from_primitive, enum_from_primitive_impl, enum_from_primitive_impl_ty, FromPrimitive,
+};
+use mwc_crates::log::error;
+use mwc_crates::secp;
+use mwc_crates::secp::pedersen::{Commitment, RangeProof};
+use mwc_crates::secp::{constants, Secp256k1};
+use mwc_crates::serde::de;
+use mwc_crates::serde::{self, Deserialize, Deserializer, Serialize, Serializer};
+use mwc_crates::thiserror;
 use std::cmp::Ordering;
 use std::cmp::{max, min};
 use std::convert::{TryFrom, TryInto};
 use std::fmt;
 use std::fmt::Display;
 use util;
-use util::secp;
-use util::secp::pedersen::{Commitment, RangeProof};
-use util::secp::{constants, Secp256k1};
 use util::ToHex;
 
 /// Fee fields as in fix-fees RFC: { future_use: 20, fee_shift: 4, fee: 40 }
@@ -177,6 +181,7 @@ where
 /// Relative height field on NRD kernel variant.
 /// u16 representing a height between 1 and MAX (consensus::WEEK_HEIGHT).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct NRDRelativeHeight(u16);
 
 impl DefaultHashable for NRDRelativeHeight {}
@@ -241,6 +246,7 @@ impl NRDRelativeHeight {
 
 /// Various tx kernel variants.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum KernelFeatures {
 	/// Plain kernel (the default for Mwc txs).
 	Plain {
@@ -520,6 +526,7 @@ impl Readable for KernelFeatures {
 
 /// Errors thrown by Transaction validation
 #[derive(thiserror::Error, Clone, Eq, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum Error {
 	/// Underlying Secp256k1 error (signature validation or invalid public key
 	/// typically)
@@ -610,6 +617,7 @@ impl From<committed::Error> for Error {
 /// The signature signs the fee_fields and the lock_height, which are retained for
 /// signature validation.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+#[serde(crate = "serde")]
 pub struct TxKernel {
 	/// Options for a kernel's structure or use
 	pub features: KernelFeatures,
@@ -824,6 +832,7 @@ pub enum Weighting {
 
 /// TransactionBody is a common abstraction for transaction and block
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(crate = "serde")]
 pub struct TransactionBody {
 	/// List of inputs spent by the transaction.
 	pub inputs: Inputs,
@@ -1266,6 +1275,7 @@ impl TransactionBody {
 
 /// A transaction
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
 pub struct Transaction {
 	/// The kernel "offset" k2
 	/// excess is k1G after splitting the key k = k1 + k2
@@ -1753,6 +1763,7 @@ pub fn deaggregate(
 ///
 /// Primarily a reference to an output being spent by the transaction.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+#[serde(crate = "serde")]
 pub struct Input {
 	/// The features of the output being spent.
 	/// We will check maturity for coinbase output.
@@ -1835,6 +1846,7 @@ impl Input {
 
 /// We need to wrap commitments so they can be sorted with hashable_ord.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+#[serde(crate = "serde")]
 #[serde(transparent)]
 pub struct CommitWrapper {
 	#[serde(
@@ -1922,6 +1934,7 @@ impl CommitWrapper {
 }
 /// Wrapper around a vec of inputs.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(crate = "serde")]
 #[serde(untagged)]
 pub enum Inputs {
 	/// Vec of commitments.
@@ -2045,6 +2058,7 @@ impl Inputs {
 enum_from_primitive! {
 	/// Various flavors of tx kernel.
 	#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 	#[repr(u8)]
 	pub enum OutputFeatures {
 		/// Plain output (the default for Mwc txs).
@@ -2075,6 +2089,7 @@ impl Readable for OutputFeatures {
 /// range proof guarantees the commitment includes a positive value without
 /// overflow and the ownership of the private key.
 #[derive(Debug, Copy, Clone, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub struct Output {
 	/// Output identifier (features and commitment).
 	#[serde(flatten)]
@@ -2217,6 +2232,7 @@ impl AsRef<OutputIdentifier> for Output {
 /// contains everything we need to uniquely identify an output being spent.
 /// Needed because it is not sufficient to pass a commitment around.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
+#[serde(crate = "serde")]
 pub struct OutputIdentifier {
 	/// Output features (coinbase vs. regular transaction output)
 	/// We need to include this when hashing to ensure coinbase maturity can be

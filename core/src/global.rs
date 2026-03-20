@@ -28,6 +28,8 @@ use crate::core::block::Block;
 use crate::genesis;
 use crate::pow::{self, new_cuckarood_ctx, new_cuckatoo_ctx, PoWContext, Proof};
 use crate::ser::ProtocolVersion;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::serde::{self, Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::RwLock;
@@ -149,6 +151,7 @@ pub const FLOONET_DNS_SEEDS: &'static [&'static str] = &[
 /// Types of chain a server can run with, dictates the genesis block and
 /// and mining parameters used.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(crate = "serde")]
 pub enum ChainTypes {
 	/// For CI testing
 	AutomatedTesting,

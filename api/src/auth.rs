@@ -16,10 +16,11 @@
 use crate::router::{Handler, HandlerObj, ResponseFuture};
 use crate::web::response;
 use crate::RouterError;
-use futures::future::{err, ok};
-use hyper::header::{HeaderValue, AUTHORIZATION, WWW_AUTHENTICATE};
-use hyper::{Body, Request, Response, StatusCode};
-use ring::constant_time::verify_slices_are_equal;
+use mwc_crates::futures::future::{err, ok};
+use mwc_crates::hyper::header::{HeaderValue, AUTHORIZATION, WWW_AUTHENTICATE};
+use mwc_crates::hyper::{Body, Request, Response, StatusCode};
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::ring::constant_time::verify_slices_are_equal;
 
 lazy_static! {
 	pub static ref MWC_BASIC_REALM: HeaderValue =

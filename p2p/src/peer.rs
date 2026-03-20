@@ -20,31 +20,32 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::{Mutex, RwLock};
 
-use lru::LruCache;
+use mwc_crates::lru::LruCache;
 
-use crate::chain;
-use crate::chain::txhashset::BitmapChunk;
 use crate::conn;
 use crate::handshake::Handshake;
 use crate::msg::{
 	self, ArchiveHeaderData, BanReason, GetPeerAddrs, HashHeadersData, Locator, Msg, Ping,
 	SegmentRequest, Type,
 };
-use crate::mwc_core::core::hash::{Hash, Hashed};
-use crate::mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
-use crate::mwc_core::pow::Difficulty;
-use crate::mwc_core::ser::Writeable;
-use crate::mwc_core::{core, global};
 use crate::protocol::Protocol;
 use crate::tor::tcp_data_stream::TcpDataStream;
 use crate::types::{
 	Capabilities, ChainAdapter, Error, NetAdapter, P2PConfig, PeerAddr, PeerInfo, ReasonForBan,
 	TxHashSetRead,
 };
-use crate::util::secp::pedersen::RangeProof;
-use chrono::prelude::Utc;
+use mwc_chain;
+use mwc_chain::txhashset::BitmapChunk;
 use mwc_chain::txhashset::Segmenter;
 use mwc_chain::SyncState;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
+use mwc_core::pow::Difficulty;
+use mwc_core::ser::Writeable;
+use mwc_core::{core, global};
+use mwc_crates::chrono::prelude::Utc;
+use mwc_crates::log::{debug, info, trace};
+use mwc_crates::secp::pedersen::RangeProof;
 
 const MAX_TRACK_SIZE: usize = 2500; // Currently mac income peers limit is 256, the tracking must be much larger
 const MAX_PEER_MSG_PER_MIN: u64 = 1000;
@@ -421,7 +422,7 @@ impl Peer {
 
 	/// Sends a request for a specific block by hash.
 	/// Takes opts so we can track if this request was due to our node syncing or otherwise.
-	pub fn send_block_request(&self, h: Hash, opts: chain::Options) -> Result<(), Error> {
+	pub fn send_block_request(&self, h: Hash, opts: mwc_chain::Options) -> Result<(), Error> {
 		debug!("Requesting block {} from peer {}.", h, self.info.addr);
 		self.tracking_adapter.push_req(h, opts);
 		self.send(&h, msg::Type::GetBlock)
@@ -591,7 +592,7 @@ impl Peer {
 struct TrackingAdapter {
 	adapter: Arc<dyn NetAdapter>,
 	received: Arc<RwLock<LruCache<Hash, ()>>>,
-	requested: Arc<RwLock<LruCache<Hash, chain::Options>>>,
+	requested: Arc<RwLock<LruCache<Hash, mwc_chain::Options>>>,
 }
 
 impl TrackingAdapter {
@@ -623,14 +624,14 @@ impl TrackingAdapter {
 
 	/// Track a block or transaction hash requested by us.
 	/// Track the opts alongside the hash so we know if this was due to us syncing or not.
-	fn push_req(&self, hash: Hash, opts: chain::Options) {
+	fn push_req(&self, hash: Hash, opts: mwc_chain::Options) {
 		self.requested
 			.write()
 			.unwrap_or_else(|e| e.into_inner())
 			.put(hash, opts);
 	}
 
-	fn req_opts(&self, hash: Hash) -> Option<chain::Options> {
+	fn req_opts(&self, hash: Hash) -> Option<mwc_chain::Options> {
 		self.requested
 			.write()
 			.unwrap_or_else(|e| e.into_inner())
@@ -640,11 +641,11 @@ impl TrackingAdapter {
 }
 
 impl ChainAdapter for TrackingAdapter {
-	fn total_difficulty(&self) -> Result<Difficulty, chain::Error> {
+	fn total_difficulty(&self) -> Result<Difficulty, mwc_chain::Error> {
 		self.adapter.total_difficulty()
 	}
 
-	fn total_height(&self) -> Result<u64, chain::Error> {
+	fn total_height(&self) -> Result<u64, mwc_chain::Error> {
 		self.adapter.total_height()
 	}
 
@@ -656,7 +657,7 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		kernel_hash: Hash,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		self.push_recv(kernel_hash);
 		self.adapter.tx_kernel_received(kernel_hash, peer_info)
 	}
@@ -665,7 +666,7 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		tx: core::Transaction,
 		stem: bool,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		// Do not track the tx hash for stem txs.
 		// Otherwise we fail to handle the subsequent fluff or embargo expiration
 		// correctly.
@@ -674,7 +675,7 @@ impl ChainAdapter for TrackingAdapter {
 			self.push_recv(
 				kernel
 					.hash()
-					.map_err(|e| chain::Error::Other(format!("Kernel hash error, {}", e)))?,
+					.map_err(|e| mwc_chain::Error::Other(format!("Kernel hash error, {}", e)))?,
 			);
 		}
 		self.adapter.transaction_received(tx, stem)
@@ -684,11 +685,11 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		b: core::Block,
 		peer_info: &PeerInfo,
-		opts: chain::Options,
-	) -> Result<bool, chain::Error> {
+		opts: mwc_chain::Options,
+	) -> Result<bool, mwc_chain::Error> {
 		let bh = b
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Kernel hash error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Kernel hash error, {}", e)))?;
 		self.push_recv(bh);
 
 		// If we are currently tracking a request for this block then
@@ -703,10 +704,10 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		cb: core::CompactBlock,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		self.push_recv(
 			cb.hash()
-				.map_err(|e| chain::Error::Other(format!("Kernel hash error, {}", e)))?,
+				.map_err(|e| mwc_chain::Error::Other(format!("Kernel hash error, {}", e)))?,
 		);
 		self.adapter.compact_block_received(cb, peer_info)
 	}
@@ -715,15 +716,15 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		bh: core::BlockHeader,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		self.push_recv(
 			bh.hash()
-				.map_err(|e| chain::Error::Other(format!("Kernel hash error, {}", e)))?,
+				.map_err(|e| mwc_chain::Error::Other(format!("Kernel hash error, {}", e)))?,
 		);
 		self.adapter.header_received(bh, peer_info)
 	}
 
-	fn header_locator(&self) -> Result<Vec<Hash>, chain::Error> {
+	fn header_locator(&self) -> Result<Vec<Hash>, mwc_chain::Error> {
 		self.adapter.header_locator()
 	}
 
@@ -732,11 +733,11 @@ impl ChainAdapter for TrackingAdapter {
 		bh: &[core::BlockHeader],
 		remaining: u64,
 		peer_info: &PeerInfo,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter.headers_received(bh, remaining, peer_info)
 	}
 
-	fn locate_headers(&self, locator: &[Hash]) -> Result<Vec<core::BlockHeader>, chain::Error> {
+	fn locate_headers(&self, locator: &[Hash]) -> Result<Vec<core::BlockHeader>, mwc_chain::Error> {
 		self.adapter.locate_headers(locator)
 	}
 
@@ -748,15 +749,15 @@ impl ChainAdapter for TrackingAdapter {
 		self.adapter.txhashset_read(h)
 	}
 
-	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, chain::Error> {
+	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, mwc_chain::Error> {
 		self.adapter.txhashset_archive_header()
 	}
 
-	fn get_tmp_dir(&self) -> Result<PathBuf, chain::Error> {
+	fn get_tmp_dir(&self) -> Result<PathBuf, mwc_chain::Error> {
 		self.adapter.get_tmp_dir()
 	}
 
-	fn get_tmpfile_pathname(&self, tmpfile_name: String) -> Result<PathBuf, chain::Error> {
+	fn get_tmpfile_pathname(&self, tmpfile_name: String) -> Result<PathBuf, mwc_chain::Error> {
 		self.adapter.get_tmpfile_pathname(tmpfile_name)
 	}
 
@@ -766,7 +767,7 @@ impl ChainAdapter for TrackingAdapter {
 		header_hash: Hash,
 		header_height: u64,
 		output_bitmap_root: Hash,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.recieve_pibd_status(peer, header_hash, header_height, output_bitmap_root)
 	}
@@ -776,7 +777,7 @@ impl ChainAdapter for TrackingAdapter {
 		peer: &PeerAddr,
 		header_hash: Hash,
 		header_height: u64,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.recieve_another_archive_header(peer, header_hash, header_height)
 	}
@@ -786,7 +787,7 @@ impl ChainAdapter for TrackingAdapter {
 		peer: &PeerAddr,
 		archive_height: u64,
 		headers_hash_root: Hash,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_headers_hash_response(peer, archive_height, headers_hash_root)
 	}
@@ -795,7 +796,7 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		header_hashes_root: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<Hash>, chain::Error> {
+	) -> Result<Segment<Hash>, mwc_chain::Error> {
 		self.adapter
 			.get_header_hashes_segment(header_hashes_root, id)
 	}
@@ -805,13 +806,13 @@ impl ChainAdapter for TrackingAdapter {
 		peer: &PeerAddr,
 		header_hashes_root: Hash,
 		segment: Segment<Hash>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_header_hashes_segment(peer, header_hashes_root, segment)
 	}
 
 	/// For MWC handshake we need to have a segmenter ready with output bitmap ready and commited.
-	fn prepare_segmenter(&self) -> Result<Segmenter, chain::Error> {
+	fn prepare_segmenter(&self) -> Result<Segmenter, mwc_chain::Error> {
 		self.adapter.prepare_segmenter()
 	}
 
@@ -819,7 +820,7 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<TxKernel>, chain::Error> {
+	) -> Result<Segment<TxKernel>, mwc_chain::Error> {
 		self.adapter.get_kernel_segment(hash, id)
 	}
 
@@ -827,7 +828,7 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<BitmapChunk>, chain::Error> {
+	) -> Result<Segment<BitmapChunk>, mwc_chain::Error> {
 		self.adapter.get_bitmap_segment(hash, id)
 	}
 
@@ -835,7 +836,7 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<OutputIdentifier>, chain::Error> {
+	) -> Result<Segment<OutputIdentifier>, mwc_chain::Error> {
 		self.adapter.get_output_segment(hash, id)
 	}
 
@@ -843,7 +844,7 @@ impl ChainAdapter for TrackingAdapter {
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<RangeProof>, chain::Error> {
+	) -> Result<Segment<RangeProof>, mwc_chain::Error> {
 		self.adapter.get_rangeproof_segment(hash, id)
 	}
 
@@ -852,7 +853,7 @@ impl ChainAdapter for TrackingAdapter {
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<BitmapChunk>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_bitmap_segment(peer, archive_header_hash, segment)
 	}
@@ -862,7 +863,7 @@ impl ChainAdapter for TrackingAdapter {
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<OutputIdentifier>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_output_segment(peer, archive_header_hash, segment)
 	}
@@ -872,7 +873,7 @@ impl ChainAdapter for TrackingAdapter {
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<RangeProof>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_rangeproof_segment(peer, archive_header_hash, segment)
 	}
@@ -882,7 +883,7 @@ impl ChainAdapter for TrackingAdapter {
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<TxKernel>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		self.adapter
 			.receive_kernel_segment(peer, archive_header_hash, segment)
 	}

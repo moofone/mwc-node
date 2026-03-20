@@ -15,12 +15,11 @@
 
 mod common;
 
-use self::core::core::hash::Hash;
-use self::core::core::pmmr::{self, ReadablePMMR, VecBackend, PMMR};
-use self::core::ser::PMMRIndexHashable;
 use crate::common::TestElem;
-use chrono::prelude::Utc;
-use mwc_core as core;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::pmmr::{self, ReadablePMMR, VecBackend, PMMR};
+use mwc_core::ser::PMMRIndexHashable;
+use mwc_crates::chrono::prelude::Utc;
 
 #[test]
 fn some_peak_map() {

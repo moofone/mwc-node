@@ -16,14 +16,6 @@
 //! Facade and handler for the rest of the blockchain implementation
 //! and mostly the chain pipeline.
 
-use crate::core::core::merkle_proof::MerkleProof;
-use crate::core::core::{
-	Block, BlockHeader, BlockSums, Committed, Inputs, KernelFeatures, Output, OutputIdentifier,
-	Transaction, TxKernel,
-};
-use crate::core::global;
-use crate::core::pow;
-use crate::core::ser::ProtocolVersion;
 use crate::error::Error;
 use crate::pibd_params::PibdParams;
 use crate::pipe;
@@ -31,19 +23,29 @@ use crate::store;
 use crate::txhashset;
 use crate::txhashset::{Desegmenter, PMMRHandle, Segmenter, TxHashSet};
 use crate::types::{BlockStatus, ChainAdapter, CommitPos, Options, Tip, HEADERS_PER_BATCH};
-use crate::util::secp::pedersen::{Commitment, RangeProof};
 use crate::ChainStore;
 use crate::{
-	core::core::hash::{Hash, Hashed},
 	store::Batch,
 	txhashset::{ExtensionPair, HeaderExtension},
 };
 use mwc_core::consensus::HeaderDifficultyInfo;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::merkle_proof::MerkleProof;
 use mwc_core::core::pmmr::{VecBackend, PMMR};
+use mwc_core::core::{
+	Block, BlockHeader, BlockSums, Committed, Inputs, KernelFeatures, Output, OutputIdentifier,
+	Transaction, TxKernel,
+};
+use mwc_core::global;
+use mwc_core::pow;
 use mwc_core::ser;
+use mwc_core::ser::ProtocolVersion;
+use mwc_crates::log::{debug, error, info, trace, warn};
+use mwc_crates::secp;
+use mwc_crates::secp::pedersen::{Commitment, RangeProof};
+use mwc_crates::secp::Secp256k1;
 use mwc_store::Error::NotFoundErr;
-use mwc_util::secp::Secp256k1;
-use mwc_util::{secp, ToHex};
+use mwc_util::ToHex;
 use std::collections::{HashSet, VecDeque};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};

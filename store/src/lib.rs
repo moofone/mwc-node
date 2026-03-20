@@ -21,14 +21,6 @@
 #![deny(unused_mut)]
 #![warn(missing_docs)]
 
-#[macro_use]
-extern crate log;
-#[macro_use]
-extern crate mwc_core;
-extern crate mwc_util as util;
-
-//use mwc_core as core;
-
 pub mod leaf_set;
 pub mod lmdb;
 pub mod pmmr;
@@ -37,7 +29,7 @@ pub mod types;
 
 const SEP: u8 = b':';
 
-use byteorder::{BigEndian, WriteBytesExt};
+use mwc_crates::byteorder::{BigEndian, WriteBytesExt};
 
 pub use crate::lmdb::*;
 
@@ -113,7 +105,7 @@ where
 	Ok(())
 }
 
-use croaring::Bitmap;
+use mwc_crates::croaring::{self, Bitmap};
 use std::io::{self, Read};
 /// Read Bitmap from a file
 pub fn read_bitmap<P: AsRef<Path>>(file_path: P) -> io::Result<Bitmap> {

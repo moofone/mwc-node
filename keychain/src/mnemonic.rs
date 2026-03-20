@@ -18,10 +18,13 @@
 //! Implementation of BIP39 Mnemonic code for generating deterministic keys, as defined
 //! at https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
 
-use digest::Digest;
-use hmac::Hmac;
-use pbkdf2::pbkdf2;
-use sha2::{Sha256, Sha512};
+use mwc_crates::digest::Digest;
+use mwc_crates::hmac::Hmac;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::pbkdf2::pbkdf2;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::sha2::{Sha256, Sha512};
+use mwc_crates::thiserror;
 
 lazy_static! {
 	/// List of bip39 words
@@ -30,6 +33,7 @@ lazy_static! {
 
 /// An error that might occur during mnemonic decoding
 #[derive(thiserror::Error, Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
+#[serde(crate = "serde")]
 pub enum Error {
 	/// Invalid word encountered
 	#[error("invalid bip39 word {0}")]
@@ -163,8 +167,8 @@ where
 #[cfg(test)]
 mod tests {
 	use super::{from_entropy, to_entropy, to_seed};
-	use crate::util::{from_hex, ToHex};
-	use rand::{thread_rng, Rng};
+	use mwc_crates::rand::{thread_rng, Rng};
+	use mwc_util::{from_hex, ToHex};
 
 	struct Test<'a> {
 		mnemonic: &'a str,
@@ -318,7 +322,7 @@ mod tests {
 
 	#[test]
 	fn test_bip39_random() {
-		use rand::seq::SliceRandom;
+		use mwc_crates::rand::seq::SliceRandom;
 		let sizes: [usize; 5] = [16, 20, 24, 28, 32];
 
 		let mut rng = thread_rng();

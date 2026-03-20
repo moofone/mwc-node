@@ -15,8 +15,10 @@
 
 //! Configuration file management
 
-use rand::distributions::{Alphanumeric, Distribution};
-use rand::thread_rng;
+use mwc_crates::dirs;
+use mwc_crates::rand::distributions::{Alphanumeric, Distribution};
+use mwc_crates::rand::thread_rng;
+use mwc_crates::toml;
 use std::env;
 use std::fs::{self, File};
 use std::io::prelude::*;
@@ -24,11 +26,11 @@ use std::io::BufReader;
 use std::path::PathBuf;
 
 use crate::comments::insert_comments;
-use crate::core::global;
-use crate::p2p;
-use crate::servers::ServerConfig;
 use crate::types::{ConfigError, ConfigMembers, GlobalConfig};
-use crate::util::logger::LoggingConfig;
+use mwc_core::global;
+use mwc_p2p::Seeding;
+use mwc_servers::ServerConfig;
+use mwc_util::logger::LoggingConfig;
 
 /// The default file name to use when trying to derive
 /// the node config file location
@@ -186,7 +188,7 @@ impl GlobalConfig {
 				defaults.api_http_addr = "127.0.0.1:23413".to_owned();
 				defaults.libp2p_port = Some(23417);
 				defaults.p2p_config.port = 23414;
-				defaults.p2p_config.seeding_type = p2p::Seeding::None;
+				defaults.p2p_config.seeding_type = Seeding::None;
 				defaults.stratum_mining_config.stratum_server_addr =
 					Some("127.0.0.1:23416".to_owned());
 				defaults.stratum_mining_config.wallet_listener_url =

@@ -16,20 +16,21 @@
 //! Basic TUI to better output the overall system status and status
 //! of various subsystems
 
-use chrono::prelude::Utc;
-use cursive::direction::Orientation;
-use cursive::theme::BaseColor::{Black, Blue, Cyan, White};
-use cursive::theme::Color::Dark;
-use cursive::theme::PaletteColor::{
+use mwc_crates::chrono::prelude::Utc;
+use mwc_crates::cursive;
+use mwc_crates::cursive::direction::Orientation;
+use mwc_crates::cursive::theme::BaseColor::{Black, Blue, Cyan, White};
+use mwc_crates::cursive::theme::Color::Dark;
+use mwc_crates::cursive::theme::PaletteColor::{
 	Background, Highlight, HighlightInactive, Primary, Shadow, View,
 };
-use cursive::theme::{BaseColor, BorderStyle, Color, Theme};
-use cursive::traits::{Nameable, Resizable};
-use cursive::utils::markup::StyledString;
-use cursive::views::{
+use mwc_crates::cursive::theme::{BaseColor, BorderStyle, Color, Theme};
+use mwc_crates::cursive::traits::{Nameable, Resizable};
+use mwc_crates::cursive::utils::markup::StyledString;
+use mwc_crates::cursive::views::{
 	CircularFocus, Dialog, LinearLayout, Panel, SelectView, StackView, TextView, ViewRef,
 };
-use cursive::{CursiveRunnable, CursiveRunner};
+use mwc_crates::cursive::{CursiveRunnable, CursiveRunner};
 use std::sync::mpsc;
 use std::{thread, time};
 
@@ -39,6 +40,7 @@ use crate::tui::constants::{ROOT_STACK, VIEW_BASIC_STATUS, VIEW_MINING, VIEW_PEE
 use crate::tui::types::{TUIStatusListener, UIMessage};
 use crate::tui::{logs, menu, mining, peers, status, version};
 use mwc_core::global;
+use mwc_crates::log::warn;
 use mwc_util::logger::LogEntry;
 
 pub struct UI {

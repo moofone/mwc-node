@@ -15,7 +15,9 @@
 // Network related status. We need to know when if was offline/back online so we could
 // start using Defunct peers faster
 
-use rand::prelude::SliceRandom;
+use mwc_crates::log::error;
+use mwc_crates::rand;
+use mwc_crates::rand::prelude::SliceRandom;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicI64, Ordering};

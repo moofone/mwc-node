@@ -16,20 +16,22 @@
 //! Build a block to mine: gathers transactions from the pool, assembles
 //! them into a block and returns it.
 
-use crate::chain;
 use crate::common::types::Error;
-use crate::core::core::{Output, TxKernel};
-use crate::core::libtx::secp_ser;
-use crate::core::libtx::ProofBuilder;
-use crate::core::{consensus, core, global};
-use crate::keychain::{ExtKeychain, Identifier, Keychain};
 use crate::ServerTxPool;
-use chrono::prelude::{DateTime, Utc};
 use mwc_api::client::HttpClient;
-use mwc_util::secp::Secp256k1;
+use mwc_core::core::{Output, TxKernel};
+use mwc_core::libtx::secp_ser;
+use mwc_core::libtx::ProofBuilder;
+use mwc_core::{consensus, core, global};
+use mwc_crates::chrono::prelude::{DateTime, Utc};
+use mwc_crates::log::{debug, error, trace, warn};
+use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::secp::Secp256k1;
+use mwc_crates::serde::{self, Deserialize, Serialize};
+use mwc_crates::serde_json;
+use mwc_crates::serde_json::json;
+use mwc_keychain::{ExtKeychain, Identifier, Keychain};
 use mwc_util::StopState;
-use rand::{thread_rng, Rng};
-use serde_json::json;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::thread;
@@ -38,6 +40,7 @@ use std::time::Duration;
 /// Fees in block to use for coinbase amount calculation
 /// (Duplicated from Mwc wallet project)
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
 pub struct BlockFees {
 	/// fees
 	#[serde(with = "secp_ser::string_or_u64")]
@@ -58,6 +61,7 @@ impl BlockFees {
 
 /// Response to build a coinbase output.
 #[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(crate = "serde")]
 pub struct CbData {
 	/// Output
 	pub output: Output,
@@ -71,7 +75,7 @@ pub struct CbData {
 // If a wallet listener URL is not provided the reward will be "burnt"
 // Warning: This call does not return until/unless a new block can be built
 pub fn get_block(
-	chain: &Arc<chain::Chain>,
+	chain: &Arc<mwc_chain::Chain>,
 	tx_pool: &ServerTxPool,
 	key_id: Option<Identifier>,
 	wallet_listener_url: Option<String>,
@@ -100,7 +104,7 @@ pub fn get_block(
 				// On error report the problem and keep trying forever
 				match e {
 					self::Error::Chain(c) => match c {
-						chain::Error::DuplicateCommitment(_) => {
+						mwc_chain::Error::DuplicateCommitment(_) => {
 							debug!(
 						"Duplicate commit for potential coinbase detected. Trying next derivation."
 					);
@@ -136,7 +140,7 @@ pub fn get_block(
 /// Builds a new block with the chain head as previous and eligible
 /// transactions from the pool.
 fn build_block(
-	chain: &Arc<chain::Chain>,
+	chain: &Arc<mwc_chain::Chain>,
 	tx_pool: &ServerTxPool,
 	key_id: Option<Identifier>,
 	wallet_listener_url: Option<String>,
@@ -236,14 +240,14 @@ fn build_block(
 				// If this is a duplicate commitment then likely trying to use
 				// a key that hass already been derived but not in the wallet
 				// for some reason, allow caller to retry.
-				chain::Error::DuplicateCommitment(e) => {
-					Err(Error::Chain(chain::Error::DuplicateCommitment(e)))
+				mwc_chain::Error::DuplicateCommitment(e) => {
+					Err(Error::Chain(mwc_chain::Error::DuplicateCommitment(e)))
 				}
 
 				// Some other issue, possibly duplicate kernel
 				_ => {
 					error!("Error setting txhashset root to build a block: {:?}", e);
-					Err(Error::Chain(chain::Error::Other(format!(
+					Err(Error::Chain(mwc_chain::Error::Other(format!(
 						"Error setting txhashset root to build a block: {:?}",
 						e
 					))))
@@ -264,7 +268,7 @@ fn burn_reward(
 	warn!("Burning block fees: {:?}", block_fees);
 	let keychain = ExtKeychain::from_random_seed(global::is_floonet(context_id))?;
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0)?;
-	let (out, kernel) = crate::core::libtx::reward::output(
+	let (out, kernel) = mwc_core::libtx::reward::output(
 		context_id,
 		&keychain,
 		&ProofBuilder::new(&keychain)?,

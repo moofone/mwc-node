@@ -21,32 +21,33 @@ use std::sync::RwLock;
 use std::sync::{Arc, Weak};
 use std::time::Instant;
 
-use crate::chain::txhashset::BitmapChunk;
-use crate::chain::{self, BlockStatus, ChainAdapter, Options, SyncState, SyncStatus};
+use mwc_chain::txhashset::BitmapChunk;
+use mwc_chain::{self, BlockStatus, ChainAdapter, Options, SyncState, SyncStatus};
 
 use crate::common::hooks::{ChainEvents, NetEvents};
 use crate::common::types::{ChainValidationMode, DandelionEpoch, ServerConfig};
-use crate::core::core::hash::{Hash, Hashed};
-use crate::core::core::transaction::Transaction;
-use crate::core::core::{
+use crate::mwc::sync::get_locator_heights;
+use crate::mwc::sync::sync_manager::SyncManager;
+use mwc_chain::txhashset::Segmenter;
+use mwc_core::core::hash::{Hash, Hashed};
+use mwc_core::core::transaction::Transaction;
+use mwc_core::core::{
 	BlockHeader, BlockSums, CompactBlock, Inputs, OutputIdentifier, Segment, SegmentIdentifier,
 	TxKernel,
 };
-use crate::core::pow::Difficulty;
-use crate::core::ser::ProtocolVersion;
-use crate::core::{core, global};
-use crate::mwc::sync::get_locator_heights;
-use crate::mwc::sync::sync_manager::SyncManager;
-use crate::p2p;
-use crate::p2p::types::PeerInfo;
-use crate::pool::{self, BlockChain, PoolAdapter};
-use crate::util::secp::pedersen::RangeProof;
-use crate::util::OneTime;
-use chrono::prelude::*;
-use chrono::Duration;
-use mwc_chain::txhashset::Segmenter;
+use mwc_core::pow::Difficulty;
+use mwc_core::ser::ProtocolVersion;
+use mwc_core::{core, global};
+use mwc_crates::chrono::prelude::*;
+use mwc_crates::chrono::Duration;
+use mwc_crates::log::{debug, error, info, warn};
+use mwc_crates::secp::pedersen::RangeProof;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
+use mwc_p2p;
+use mwc_p2p::types::PeerInfo;
 use mwc_p2p::PeerAddr;
-use mwc_util::secp::{ContextFlag, Secp256k1};
+use mwc_pool::{self, BlockChain, PoolAdapter};
+use mwc_util::OneTime;
 use std::sync::atomic::AtomicI64;
 use std::sync::atomic::Ordering;
 
@@ -99,9 +100,9 @@ where
 {
 	sync_state: Arc<SyncState>,
 	sync_manager: Arc<SyncManager>,
-	chain: Weak<chain::Chain>,
-	tx_pool: Arc<RwLock<pool::TransactionPool<B, P>>>,
-	peers: OneTime<Weak<p2p::Peers>>,
+	chain: Weak<mwc_chain::Chain>,
+	tx_pool: Arc<RwLock<mwc_pool::TransactionPool<B, P>>>,
+	peers: OneTime<Weak<mwc_p2p::Peers>>,
 	config: ServerConfig,
 	hooks: Vec<Box<dyn NetEvents + Send + Sync>>,
 	context_id: u32,
@@ -112,16 +113,16 @@ where
 	processed_transactions: EventCache,
 }
 
-impl<B, P> p2p::ChainAdapter for NetToChainAdapter<B, P>
+impl<B, P> mwc_p2p::ChainAdapter for NetToChainAdapter<B, P>
 where
 	B: BlockChain,
 	P: PoolAdapter,
 {
-	fn total_difficulty(&self) -> Result<Difficulty, chain::Error> {
+	fn total_difficulty(&self) -> Result<Difficulty, mwc_chain::Error> {
 		Ok(self.chain()?.head()?.total_difficulty)
 	}
 
-	fn total_height(&self) -> Result<u64, chain::Error> {
+	fn total_height(&self) -> Result<u64, mwc_chain::Error> {
 		Ok(self.chain()?.head()?.height)
 	}
 
@@ -136,7 +137,7 @@ where
 		&self,
 		kernel_hash: Hash,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		// nothing much we can do with a new transaction while syncing
 		if self.sync_state.is_syncing() {
 			return Ok(true);
@@ -158,7 +159,7 @@ where
 		&self,
 		tx: core::Transaction,
 		stem: bool,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		// nothing much we can do with a new transaction while syncing
 		if self.sync_state.is_syncing() {
 			return Ok(true);
@@ -166,7 +167,7 @@ where
 
 		let tx_hash = tx
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		// For transaction we allow double processing, we want to be sure that TX will be stored in the pool
 		// because there is no recovery plan for transactions. So we want to use natural retry to help us handle failures
 		if self.processed_transactions.contains(&tx_hash, false) {
@@ -176,7 +177,7 @@ where
 			debug!("transaction_received, cache for {} OK", tx_hash);
 		}
 
-		let source = pool::TxSource::Broadcast;
+		let source = mwc_pool::TxSource::Broadcast;
 		let chain = self.chain()?;
 		let header = chain.head_header()?;
 
@@ -201,12 +202,12 @@ where
 		&self,
 		b: core::Block,
 		peer_info: &PeerInfo,
-		opts: chain::Options,
-	) -> Result<bool, chain::Error> {
+		opts: Options,
+	) -> Result<bool, mwc_chain::Error> {
 		let height = b.header.height;
 		let b_hash = b
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		if self.processed_blocks.contains(&b_hash, true) {
 			debug!("block_received, cache for {}, {} Rejected", height, b_hash);
 			return Ok(true);
@@ -241,7 +242,7 @@ where
 		&self,
 		cb: CompactBlock,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		// No need to process this compact block if we have previously accepted the _full block_.
 		let chain = self.chain()?;
 		if chain.is_known(&cb.header).is_err() {
@@ -250,7 +251,7 @@ where
 
 		let bhash = cb
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		debug!(
 			"Received compact_block {} at {} from {} [out/kern/kern_ids: {}/{}/{}] going to process.",
 			bhash,
@@ -263,7 +264,7 @@ where
 
 		let cb_hash = cb
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		if cb.kern_ids().is_empty() {
 			// push the freshly hydrated block through the chain pipeline
 			match core::Block::hydrate_from(cb, &[]) {
@@ -279,7 +280,7 @@ where
 							hook.on_block_received(&block, &peer_info.addr);
 						}
 					}
-					self.process_block(block, peer_info, chain::Options::NONE)
+					self.process_block(block, peer_info, Options::NONE)
 				}
 				Err(e) => {
 					debug!("Invalid hydrated block {}: {:?}", cb_hash, e);
@@ -288,7 +289,7 @@ where
 			}
 		} else {
 			// check at least the header is valid before hydrating
-			if let Err(e) = chain.process_block_header(&cb.header, chain::Options::NONE) {
+			if let Err(e) = chain.process_block_header(&cb.header, Options::NONE) {
 				debug!("Invalid compact block header {}: {:?}", cb_hash, e);
 				return Ok(!e.is_bad_data());
 			}
@@ -312,9 +313,9 @@ where
 					&peer_info.addr,
 					cb.header.height,
 					cb.header.hash().map_err(|e| {
-						chain::Error::Other(format!("Header hash build error, {}", e))
+						mwc_chain::Error::Other(format!("Header hash build error, {}", e))
 					})?,
-					chain::Options::NONE,
+					Options::NONE,
 				);
 				return Ok(true);
 			}
@@ -345,14 +346,14 @@ where
 						block.header.height,
 						block.inputs().version_str(),
 					);
-					self.process_block(block, peer_info, chain::Options::NONE)
+					self.process_block(block, peer_info, Options::NONE)
 				} else if self.sync_state.status() == SyncStatus::NoSync {
 					debug!("adapter: block invalid after hydration, requesting full block");
 					self.sync_manager.add_block_request(
 						&peer_info.addr,
 						cb.header.height,
 						cb.header.hash().unwrap_or(Hash::default()),
-						chain::Options::NONE,
+						Options::NONE,
 					);
 					Ok(true)
 				} else {
@@ -370,11 +371,11 @@ where
 		&self,
 		bh: core::BlockHeader,
 		peer_info: &PeerInfo,
-	) -> Result<bool, chain::Error> {
+	) -> Result<bool, mwc_chain::Error> {
 		// No need to process this header if we have previously accepted the _full block_.
 		let bh_hash = bh
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 
 		if self.processed_headers.contains(&bh_hash, true) {
 			debug!(
@@ -389,7 +390,7 @@ where
 		let chain = self.chain()?;
 		let bh_hash = bh
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		if chain.block_exists(&bh_hash)? {
 			return Ok(true);
 		}
@@ -401,7 +402,7 @@ where
 
 		// pushing the new block header through the header chain pipeline
 		// we will go ask for the block if this is a new header
-		let res = chain.process_block_header(&bh, chain::Options::NONE);
+		let res = chain.process_block_header(&bh, Options::NONE);
 
 		if let Err(e) = res {
 			debug!(
@@ -439,7 +440,7 @@ where
 								&peer_info.addr,
 								bh.height,
 								bh_hash,
-								chain::Options::NONE,
+								Options::NONE,
 							);
 						}
 					}
@@ -456,7 +457,7 @@ where
 		Ok(true)
 	}
 
-	fn header_locator(&self) -> Result<Vec<Hash>, chain::Error> {
+	fn header_locator(&self) -> Result<Vec<Hash>, mwc_chain::Error> {
 		let chain = self.chain()?;
 		let head = chain.head()?;
 		let heights = get_locator_heights(head.height);
@@ -469,7 +470,7 @@ where
 		bhs: &[core::BlockHeader],
 		remaining: u64,
 		peer_info: &PeerInfo,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		if bhs.is_empty() {
 			return Ok(());
 		}
@@ -482,7 +483,7 @@ where
 				// check if any header
 				for bh in bhs.iter() {
 					let hash = bh.hash().map_err(|e| {
-						chain::Error::Other(format!("Header hash build error, {}", e))
+						mwc_chain::Error::Other(format!("Header hash build error, {}", e))
 					})?;
 					// Header is already processed, checking here if it was accepted
 					if self.chain()?.get_block_header(&hash).is_ok() {
@@ -491,7 +492,7 @@ where
 								&peer_info.addr,
 								bh.height,
 								hash,
-								chain::Options::NONE,
+								Options::NONE,
 							);
 						}
 					} else {
@@ -503,9 +504,9 @@ where
 		Ok(())
 	}
 
-	fn locate_headers(&self, locator: &[Hash]) -> Result<Vec<core::BlockHeader>, chain::Error> {
+	fn locate_headers(&self, locator: &[Hash]) -> Result<Vec<core::BlockHeader>, mwc_chain::Error> {
 		self.chain()?
-			.locate_headers(locator, p2p::MAX_BLOCK_HEADERS)
+			.locate_headers(locator, mwc_p2p::MAX_BLOCK_HEADERS)
 	}
 
 	/// Gets a full block by its hash.
@@ -526,11 +527,11 @@ where
 	/// Provides a reading view into the current txhashset state as well as
 	/// the required indexes for a consumer to rewind to a consistent state
 	/// at the provided block hash.
-	fn txhashset_read(&self, h: Hash) -> Option<p2p::TxHashSetRead> {
+	fn txhashset_read(&self, h: Hash) -> Option<mwc_p2p::TxHashSetRead> {
 		if let Ok(chain) = self.chain() {
 			match chain.txhashset_read(h.clone()) {
 				Ok((out_index, kernel_index, read)) => {
-					return Some(p2p::TxHashSetRead {
+					return Some(mwc_p2p::TxHashSetRead {
 						output_index: out_index,
 						kernel_index: kernel_index,
 						reader: read,
@@ -544,21 +545,21 @@ where
 		None
 	}
 
-	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, chain::Error> {
+	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, mwc_chain::Error> {
 		self.chain()?.txhashset_archive_header()
 	}
 
-	fn get_tmp_dir(&self) -> Result<PathBuf, chain::Error> {
+	fn get_tmp_dir(&self) -> Result<PathBuf, mwc_chain::Error> {
 		Ok(self.chain()?.get_tmp_dir())
 	}
 
-	fn get_tmpfile_pathname(&self, tmpfile_name: String) -> Result<PathBuf, chain::Error> {
+	fn get_tmpfile_pathname(&self, tmpfile_name: String) -> Result<PathBuf, mwc_chain::Error> {
 		Ok(self.chain()?.get_tmpfile_pathname(tmpfile_name))
 	}
 
-	fn prepare_segmenter(&self) -> Result<Segmenter, chain::Error> {
+	fn prepare_segmenter(&self) -> Result<Segmenter, mwc_chain::Error> {
 		if self.sync_state.is_syncing() {
-			return Err(chain::Error::ChainInSync);
+			return Err(mwc_chain::Error::ChainInSync);
 		}
 		self.chain()?.segmenter()
 	}
@@ -567,17 +568,17 @@ where
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<TxKernel>, chain::Error> {
+	) -> Result<Segment<TxKernel>, mwc_chain::Error> {
 		if self.sync_state.is_syncing() {
-			return Err(chain::Error::ChainInSync);
+			return Err(mwc_chain::Error::ChainInSync);
 		}
 		let segmenter = self.chain()?.segmenter()?;
 		let head_hash = segmenter
 			.header()
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		if head_hash != hash {
-			return Err(chain::Error::SegmenterHeaderMismatch(
+			return Err(mwc_chain::Error::SegmenterHeaderMismatch(
 				head_hash,
 				segmenter.header().height,
 			));
@@ -589,17 +590,17 @@ where
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<BitmapChunk>, chain::Error> {
+	) -> Result<Segment<BitmapChunk>, mwc_chain::Error> {
 		if self.sync_state.is_syncing() {
-			return Err(chain::Error::ChainInSync);
+			return Err(mwc_chain::Error::ChainInSync);
 		}
 		let segmenter = self.chain()?.segmenter()?;
 		let head_hash = segmenter
 			.header()
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		if head_hash != hash {
-			return Err(chain::Error::SegmenterHeaderMismatch(
+			return Err(mwc_chain::Error::SegmenterHeaderMismatch(
 				head_hash,
 				segmenter.header().height,
 			));
@@ -611,17 +612,17 @@ where
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<OutputIdentifier>, chain::Error> {
+	) -> Result<Segment<OutputIdentifier>, mwc_chain::Error> {
 		if self.sync_state.is_syncing() {
-			return Err(chain::Error::ChainInSync);
+			return Err(mwc_chain::Error::ChainInSync);
 		}
 		let segmenter = self.chain()?.segmenter()?;
 		let head_hash = segmenter
 			.header()
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		if head_hash != hash {
-			return Err(chain::Error::SegmenterHeaderMismatch(
+			return Err(mwc_chain::Error::SegmenterHeaderMismatch(
 				head_hash,
 				segmenter.header().height,
 			));
@@ -633,17 +634,17 @@ where
 		&self,
 		hash: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<RangeProof>, chain::Error> {
+	) -> Result<Segment<RangeProof>, mwc_chain::Error> {
 		if self.sync_state.is_syncing() {
-			return Err(chain::Error::ChainInSync);
+			return Err(mwc_chain::Error::ChainInSync);
 		}
 		let segmenter = self.chain()?.segmenter()?;
 		let head_hash = segmenter
 			.header()
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		if head_hash != hash {
-			return Err(chain::Error::SegmenterHeaderMismatch(
+			return Err(mwc_chain::Error::SegmenterHeaderMismatch(
 				head_hash,
 				segmenter.header().height,
 			));
@@ -657,7 +658,7 @@ where
 		header_hash: Hash,
 		header_height: u64,
 		output_bitmap_root: Hash,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		info!(
 			"Received PIBD handshake response from {}. Header {} at {}, root_hash {}",
 			peer, header_hash, header_height, output_bitmap_root
@@ -672,7 +673,7 @@ where
 		peer: &PeerAddr,
 		header_hash: Hash,
 		header_height: u64,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		info!(
 			"Received another archive header response from {}. Header {} at {}",
 			peer, header_hash, header_height
@@ -687,7 +688,7 @@ where
 		peer: &PeerAddr,
 		archive_height: u64,
 		headers_hash_root: Hash,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		info!(
 			"Received headers hash response {}, {} from {}",
 			archive_height, headers_hash_root, peer
@@ -701,15 +702,15 @@ where
 		&self,
 		header_hashes_root: Hash,
 		id: SegmentIdentifier,
-	) -> Result<Segment<Hash>, chain::Error> {
+	) -> Result<Segment<Hash>, mwc_chain::Error> {
 		if self.sync_state.is_syncing() {
-			return Err(chain::Error::ChainInSync);
+			return Err(mwc_chain::Error::ChainInSync);
 		}
 		let segmenter = self.chain()?.segmenter()?;
 
 		let chain_header_hashes_root = segmenter.headers_root()?;
 		if header_hashes_root != chain_header_hashes_root {
-			return Err(chain::Error::SegmenterHeaderMismatch(
+			return Err(mwc_chain::Error::SegmenterHeaderMismatch(
 				chain_header_hashes_root,
 				segmenter.header().height,
 			));
@@ -722,7 +723,7 @@ where
 		peer: &PeerAddr,
 		header_hashes_root: Hash,
 		segment: Segment<Hash>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		info!(
 			"Received headers hashes segment {}, {} from {}",
 			segment.id(),
@@ -739,7 +740,7 @@ where
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<BitmapChunk>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		info!(
 			"Received bitmap segment {} for block_hash: {} from {}",
 			segment.identifier(),
@@ -761,7 +762,7 @@ where
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<OutputIdentifier>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		info!(
 			"Received output segment {} for block_hash: {} from {}",
 			segment.identifier(),
@@ -783,7 +784,7 @@ where
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<RangeProof>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		info!(
 			"Received proof segment {} for block_hash: {}  from {}",
 			segment.identifier(),
@@ -805,7 +806,7 @@ where
 		peer: &PeerAddr,
 		archive_header_hash: Hash,
 		segment: Segment<TxKernel>,
-	) -> Result<(), chain::Error> {
+	) -> Result<(), mwc_chain::Error> {
 		info!(
 			"Received kernel segment {} for block_hash: {} from {}",
 			segment.identifier(),
@@ -856,9 +857,9 @@ where
 	pub fn new(
 		context_id: u32,
 		sync_state: Arc<SyncState>,
-		chain: Arc<chain::Chain>,
+		chain: Arc<mwc_chain::Chain>,
 		sync_manager: Arc<SyncManager>,
-		tx_pool: Arc<RwLock<pool::TransactionPool<B, P>>>,
+		tx_pool: Arc<RwLock<mwc_pool::TransactionPool<B, P>>>,
 		config: ServerConfig,
 		hooks: Vec<Box<dyn NetEvents + Send + Sync>>,
 	) -> Self {
@@ -879,23 +880,23 @@ where
 
 	/// Initialize a NetToChainAdaptor with reference to a Peers object.
 	/// Should only be called once.
-	pub fn init(&self, peers: Arc<p2p::Peers>) {
+	pub fn init(&self, peers: Arc<mwc_p2p::Peers>) {
 		self.peers.init(Arc::downgrade(&peers));
 	}
 
-	fn peers(&self) -> Result<Arc<p2p::Peers>, chain::Error> {
+	fn peers(&self) -> Result<Arc<mwc_p2p::Peers>, mwc_chain::Error> {
 		Ok(self
 			.peers
 			.borrow()
 			.upgrade()
-			.ok_or(chain::Error::Other("Peers ate not set".into()))?)
+			.ok_or(mwc_chain::Error::Other("Peers ate not set".into()))?)
 	}
 
-	fn chain(&self) -> Result<Arc<chain::Chain>, chain::Error> {
+	fn chain(&self) -> Result<Arc<mwc_chain::Chain>, mwc_chain::Error> {
 		Ok(self
 			.chain
 			.upgrade()
-			.ok_or(chain::Error::Other("Chain is not set".into()))?)
+			.ok_or(mwc_chain::Error::Other("Chain is not set".into()))?)
 	}
 
 	// pushing the new block through the chain pipeline
@@ -904,8 +905,8 @@ where
 		&self,
 		b: core::Block,
 		peer_info: &PeerInfo,
-		opts: chain::Options,
-	) -> Result<bool, chain::Error> {
+		opts: Options,
+	) -> Result<bool, mwc_chain::Error> {
 		// We cannot process blocks earlier than the horizon so check for this here.
 		let chain = self.chain()?;
 		let peers = self.peers()?;
@@ -924,11 +925,11 @@ where
 
 		let bhash = b
 			.hash()
-			.map_err(|e| chain::Error::Other(format!("Header hash build error, {}", e)))?;
+			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
 		match chain.process_block(b.clone(), opts) {
 			Ok(_) => {
 				self.validate_chain(&bhash);
-				//self.check_compact();  Currently Sync process does that. No needs, also we don't want collosion to happens
+				//self.check_compact();  Currently Sync process does that. No needs, also we don't want collision to happens
 				self.sync_manager
 					.recieve_block_reporting(true, &peer_info.addr, b, opts, &peers);
 				Ok(true)
@@ -952,7 +953,7 @@ where
 					&peers,
 				);
 				match e {
-					chain::Error::StoreErr(_, _) | chain::Error::Orphan(_) => {
+					mwc_chain::Error::StoreErr(_, _) | mwc_chain::Error::Orphan(_) => {
 						if previous.is_err() {
 							// requesting headers from that peer, intentionally without  self.sync_manager.add_header_request
 							if let Some(peer) = peers.get_connected_peer(&peer_info.addr) {
@@ -970,7 +971,7 @@ where
 								&peer_info.addr,
 								block_height.saturating_sub(1),
 								prev_block_hash,
-								chain::Options::NONE,
+								Options::NONE,
 							);
 						}
 						Ok(true)
@@ -1055,7 +1056,7 @@ where
 
 	fn send_tx_request_to_peer<F>(&self, h: Hash, peer_info: &PeerInfo, f: F)
 	where
-		F: Fn(&p2p::Peer, Hash) -> Result<(), p2p::Error>,
+		F: Fn(&mwc_p2p::Peer, Hash) -> Result<(), mwc_p2p::Error>,
 	{
 		if let Ok(peers) = self.peers() {
 			match peers.get_connected_peer(&peer_info.addr) {
@@ -1074,7 +1075,7 @@ where
 
 	fn send_block_request_to_peer<F>(&self, h: Hash, peer_info: &PeerInfo, f: F)
 	where
-		F: Fn(&p2p::Peer, Hash) -> Result<(), p2p::Error>,
+		F: Fn(&mwc_p2p::Peer, Hash) -> Result<(), mwc_p2p::Error>,
 	{
 		if let Ok(peers) = self.peers() {
 			if let Ok(chain) = self.chain() {
@@ -1109,8 +1110,8 @@ where
 	B: BlockChain,
 	P: PoolAdapter,
 {
-	tx_pool: Arc<RwLock<pool::TransactionPool<B, P>>>,
-	peers: OneTime<Weak<p2p::Peers>>,
+	tx_pool: Arc<RwLock<mwc_pool::TransactionPool<B, P>>>,
+	peers: OneTime<Weak<mwc_p2p::Peers>>,
 	hooks: Vec<Box<dyn ChainEvents + Send + Sync>>,
 	secp: Secp256k1,
 }
@@ -1127,7 +1128,7 @@ where
 		}
 
 		// Suppress broadcast of new blocks received during sync.
-		if !opts.contains(chain::Options::SYNC) {
+		if !opts.contains(Options::SYNC) {
 			// If we mined the block then we want to broadcast the compact block.
 			// If we received the block from another node then broadcast "header first"
 			// to minimize network traffic.
@@ -1180,7 +1181,7 @@ where
 {
 	/// Construct a ChainToPoolAndNetAdapter instance.
 	pub fn new(
-		tx_pool: Arc<RwLock<pool::TransactionPool<B, P>>>,
+		tx_pool: Arc<RwLock<mwc_pool::TransactionPool<B, P>>>,
 		hooks: Vec<Box<dyn ChainEvents + Send + Sync>>,
 	) -> Self {
 		ChainToPoolAndNetAdapter {
@@ -1193,11 +1194,11 @@ where
 
 	/// Initialize a ChainToPoolAndNetAdapter instance with handle to a Peers
 	/// object. Should only be called once.
-	pub fn init(&self, peers: Arc<p2p::Peers>) {
+	pub fn init(&self, peers: Arc<mwc_p2p::Peers>) {
 		self.peers.init(Arc::downgrade(&peers));
 	}
 
-	fn peers(&self) -> Option<Arc<p2p::Peers>> {
+	fn peers(&self) -> Option<Arc<mwc_p2p::Peers>> {
 		self.peers.borrow().upgrade()
 	}
 }
@@ -1205,7 +1206,7 @@ where
 /// Adapter between the transaction pool and the network, to relay
 /// transactions that have been accepted.
 pub struct PoolToNetAdapter {
-	peers: OneTime<Weak<p2p::Peers>>,
+	peers: OneTime<Weak<mwc_p2p::Peers>>,
 	dandelion_epoch: Arc<RwLock<DandelionEpoch>>,
 }
 
@@ -1246,14 +1247,14 @@ impl DandelionAdapter for PoolToNetAdapter {
 	}
 }
 
-impl pool::PoolAdapter for PoolToNetAdapter {
-	fn tx_accepted(&self, entry: &pool::PoolEntry) {
+impl mwc_pool::PoolAdapter for PoolToNetAdapter {
+	fn tx_accepted(&self, entry: &mwc_pool::PoolEntry) {
 		if let Some(peers) = self.peers() {
 			peers.broadcast_transaction(&entry.tx);
 		}
 	}
 
-	fn stem_tx_accepted(&self, entry: &pool::PoolEntry) -> Result<(), pool::PoolError> {
+	fn stem_tx_accepted(&self, entry: &mwc_pool::PoolEntry) -> Result<(), mwc_pool::PoolError> {
 		// Take write lock on the current epoch.
 		// We need to be able to update the current relay peer if not currently connected.
 		let mut epoch = self
@@ -1275,12 +1276,12 @@ impl pool::PoolAdapter for PoolToNetAdapter {
 						}
 						Err(e) => {
 							error!("Stemming tx failed. Fluffing. {:?}", e);
-							Err(pool::PoolError::DandelionError)
+							Err(mwc_pool::PoolError::DandelionError)
 						}
 					}
 				} else {
 					error!("No relay peer. Fluffing.");
-					Err(pool::PoolError::DandelionError)
+					Err(mwc_pool::PoolError::DandelionError)
 				}
 			} else {
 				Ok(())
@@ -1294,7 +1295,7 @@ impl pool::PoolAdapter for PoolToNetAdapter {
 
 impl PoolToNetAdapter {
 	/// Create a new pool to net adapter
-	pub fn new(context_id: u32, config: pool::DandelionConfig) -> PoolToNetAdapter {
+	pub fn new(context_id: u32, config: mwc_pool::DandelionConfig) -> PoolToNetAdapter {
 		PoolToNetAdapter {
 			peers: OneTime::new(),
 			dandelion_epoch: Arc::new(RwLock::new(DandelionEpoch::new(context_id, config))),
@@ -1302,11 +1303,11 @@ impl PoolToNetAdapter {
 	}
 
 	/// Setup the p2p server on the adapter
-	pub fn init(&self, peers: Arc<p2p::Peers>) {
+	pub fn init(&self, peers: Arc<mwc_p2p::Peers>) {
 		self.peers.init(Arc::downgrade(&peers));
 	}
 
-	fn peers(&self) -> Option<Arc<p2p::Peers>> {
+	fn peers(&self) -> Option<Arc<mwc_p2p::Peers>> {
 		self.peers.borrow().upgrade()
 	}
 }
@@ -1316,7 +1317,7 @@ impl PoolToNetAdapter {
 /// dependency between the pool and the chain.
 #[derive(Clone)]
 pub struct PoolToChainAdapter {
-	chain: OneTime<Weak<chain::Chain>>,
+	chain: OneTime<Weak<mwc_chain::Chain>>,
 }
 
 impl PoolToChainAdapter {
@@ -1328,86 +1329,89 @@ impl PoolToChainAdapter {
 	}
 
 	/// Set the pool adapter's chain. Should only be called once.
-	pub fn set_chain(&self, chain_ref: Arc<chain::Chain>) {
+	pub fn set_chain(&self, chain_ref: Arc<mwc_chain::Chain>) {
 		self.chain.init(Arc::downgrade(&chain_ref));
 	}
 
-	fn chain(&self) -> Option<Arc<chain::Chain>> {
+	fn chain(&self) -> Option<Arc<mwc_chain::Chain>> {
 		self.chain.borrow().upgrade()
 	}
 }
 
-impl pool::BlockChain for PoolToChainAdapter {
-	fn chain_head(&self) -> Result<BlockHeader, pool::PoolError> {
-		let chain = self.chain().ok_or(pool::PoolError::Other(
+impl mwc_pool::BlockChain for PoolToChainAdapter {
+	fn chain_head(&self) -> Result<BlockHeader, mwc_pool::PoolError> {
+		let chain = self.chain().ok_or(mwc_pool::PoolError::Other(
 			"Chain instance is not available".to_string(),
 		))?;
 		chain
 			.head_header()
-			.map_err(|e| pool::PoolError::Other(format!("failed to get head_header, {}", e)))
+			.map_err(|e| mwc_pool::PoolError::Other(format!("failed to get head_header, {}", e)))
 	}
 
-	fn get_block_header(&self, hash: &Hash) -> Result<BlockHeader, pool::PoolError> {
-		let chain = self.chain().ok_or(pool::PoolError::Other(
+	fn get_block_header(&self, hash: &Hash) -> Result<BlockHeader, mwc_pool::PoolError> {
+		let chain = self.chain().ok_or(mwc_pool::PoolError::Other(
 			"Chain instance is not available".to_string(),
 		))?;
 		chain
 			.get_block_header(hash)
-			.map_err(|e| pool::PoolError::Other(format!("failed to get block_header, {}", e)))
+			.map_err(|e| mwc_pool::PoolError::Other(format!("failed to get block_header, {}", e)))
 	}
 
-	fn get_block_sums(&self, hash: &Hash) -> Result<BlockSums, pool::PoolError> {
-		let chain = self.chain().ok_or(pool::PoolError::Other(
+	fn get_block_sums(&self, hash: &Hash) -> Result<BlockSums, mwc_pool::PoolError> {
+		let chain = self.chain().ok_or(mwc_pool::PoolError::Other(
 			"Chain instance is not available".to_string(),
 		))?;
 		chain
 			.get_block_sums(hash)
-			.map_err(|e| pool::PoolError::Other(format!("failed to get block_sums, {}", e)))
+			.map_err(|e| mwc_pool::PoolError::Other(format!("failed to get block_sums, {}", e)))
 	}
 
-	fn validate_tx(&self, tx: &Transaction) -> Result<(), pool::PoolError> {
-		let chain = self.chain().ok_or(pool::PoolError::Other(
+	fn validate_tx(&self, tx: &Transaction) -> Result<(), mwc_pool::PoolError> {
+		let chain = self.chain().ok_or(mwc_pool::PoolError::Other(
 			"Chain instance is not available".to_string(),
 		))?;
 		chain
 			.validate_tx(tx)
-			.map_err(|e| pool::PoolError::Other(format!("failed to validate tx, {}", e)))
+			.map_err(|e| mwc_pool::PoolError::Other(format!("failed to validate tx, {}", e)))
 	}
 
-	fn validate_inputs(&self, inputs: &Inputs) -> Result<Vec<OutputIdentifier>, pool::PoolError> {
-		let chain = self.chain().ok_or(pool::PoolError::Other(
+	fn validate_inputs(
+		&self,
+		inputs: &Inputs,
+	) -> Result<Vec<OutputIdentifier>, mwc_pool::PoolError> {
+		let chain = self.chain().ok_or(mwc_pool::PoolError::Other(
 			"Chain instance is not available".to_string(),
 		))?;
 		chain
 			.validate_inputs(inputs)
 			.map(|outputs| outputs.into_iter().map(|(out, _)| out).collect::<Vec<_>>())
-			.map_err(|_| pool::PoolError::Other("failed to validate tx".to_string()))
+			.map_err(|_| mwc_pool::PoolError::Other("failed to validate tx".to_string()))
 	}
 
-	fn verify_coinbase_maturity(&self, inputs: &Inputs) -> Result<(), pool::PoolError> {
-		let chain = self.chain().ok_or(pool::PoolError::Other(
+	fn verify_coinbase_maturity(&self, inputs: &Inputs) -> Result<(), mwc_pool::PoolError> {
+		let chain = self.chain().ok_or(mwc_pool::PoolError::Other(
 			"Chain instance is not available".to_string(),
 		))?;
 		chain
 			.verify_coinbase_maturity(inputs)
-			.map_err(|_| pool::PoolError::ImmatureCoinbase)
+			.map_err(|_| mwc_pool::PoolError::ImmatureCoinbase)
 	}
 
-	fn verify_tx_lock_height(&self, tx: &Transaction) -> Result<(), pool::PoolError> {
-		let chain = self.chain().ok_or(pool::PoolError::Other(
+	fn verify_tx_lock_height(&self, tx: &Transaction) -> Result<(), mwc_pool::PoolError> {
+		let chain = self.chain().ok_or(mwc_pool::PoolError::Other(
 			"Chain instance is not available".to_string(),
 		))?;
 		chain
 			.verify_tx_lock_height(tx)
-			.map_err(|_| pool::PoolError::ImmatureTransaction)
+			.map_err(|_| mwc_pool::PoolError::ImmatureTransaction)
 	}
 
-	fn replay_attack_check(&self, tx: &Transaction) -> Result<(), pool::PoolError> {
-		let chain = self.chain().ok_or(pool::PoolError::Other(
+	fn replay_attack_check(&self, tx: &Transaction) -> Result<(), mwc_pool::PoolError> {
+		let chain = self.chain().ok_or(mwc_pool::PoolError::Other(
 			"Chain instance is not available".to_string(),
 		))?;
 		chain.replay_attack_check(tx).map_err(|e| {
-			pool::PoolError::DuplicateKernelOrDuplicateSpent(format!(
+			mwc_pool::PoolError::DuplicateKernelOrDuplicateSpent(format!(
 				"Replay attack detected, {}",
 				e
 			))

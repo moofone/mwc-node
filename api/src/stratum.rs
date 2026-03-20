@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::core::stratum;
 use crate::rest::Error;
+use mwc_core::stratum;
 use std::sync::Arc;
 
 pub struct Stratum {

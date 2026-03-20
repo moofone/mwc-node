@@ -16,8 +16,8 @@
 //! Globally accessible static instance of secp256k1, to avoid
 //! initialization overhead
 
-use crate::secp;
-use rand::thread_rng;
+use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::secp;
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -31,7 +31,7 @@ lazy_static! {
 /// (Recommended to avoid side channel attacks
 pub fn static_secp_instance() -> Arc<Mutex<secp::Secp256k1>> {
 	let mut secp_inst = SECP256K1.lock().unwrap_or_else(|e| e.into_inner());
-	secp_inst.randomize(&mut thread_rng());
+	secp_inst.randomize(&mut mwc_crates::rand::thread_rng());
 	SECP256K1.clone()
 }
 

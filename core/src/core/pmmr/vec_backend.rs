@@ -16,7 +16,8 @@
 use std::collections::BTreeSet;
 use std::convert::TryFrom;
 
-use croaring::Bitmap;
+use mwc_crates::croaring::Bitmap;
+use mwc_crates::log::error;
 
 use crate::core::hash::Hash;
 use crate::core::pmmr::{self, Backend};

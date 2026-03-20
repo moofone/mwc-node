@@ -15,20 +15,16 @@
 
 pub mod common;
 
-use self::core::global;
-use self::keychain::{ExtKeychain, Keychain};
-use self::pool::types::PoolError;
 use crate::common::*;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_pool as pool;
-use mwc_util as util;
+use mwc_core::global;
+use mwc_keychain::{ExtKeychain, Keychain};
+use mwc_pool::types::PoolError;
 use std::sync::Arc;
 
 /// Test we correctly verify coinbase maturity when adding txs to the pool.
 #[test]
 fn test_coinbase_maturity() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	global::set_local_accept_fee_base(50_000_000);

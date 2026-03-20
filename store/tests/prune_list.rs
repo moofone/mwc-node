@@ -13,9 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_store as store;
-
-use crate::store::prune_list::PruneList;
+use mwc_store::prune_list::PruneList;
 
 #[test]
 fn test_is_pruned() {

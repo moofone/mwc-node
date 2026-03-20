@@ -13,16 +13,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_core as core;
-use mwc_store as store;
-use mwc_util as util;
-
-use crate::core::global;
-use crate::core::ser::{self, Readable, Reader, Writeable, Writer};
+use mwc_core::global;
+use mwc_core::ser::{self, Readable, Reader, Writeable, Writer};
 use std::fs;
 
 const WRITE_CHUNK_SIZE: usize = 20;
-const TEST_ALLOC_SIZE: usize = store::lmdb::ALLOC_CHUNK_SIZE_DEFAULT / 8 / WRITE_CHUNK_SIZE;
+const TEST_ALLOC_SIZE: usize = mwc_store::lmdb::ALLOC_CHUNK_SIZE_DEFAULT / 8 / WRITE_CHUNK_SIZE;
 
 #[derive(Clone)]
 struct PhatChunkStruct {
@@ -63,16 +59,16 @@ fn clean_output_dir(test_dir: &str) {
 fn setup(test_dir: &str) {
 	global::set_local_chain_type(global::ChainTypes::Mainnet);
 	global::set_local_nrd_enabled(false);
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	clean_output_dir(test_dir);
 }
 
 #[test]
-fn test_exists() -> Result<(), store::Error> {
+fn test_exists() -> Result<(), mwc_store::Error> {
 	let test_dir = "target/test_exists";
 	setup(test_dir);
 
-	let store = store::Store::new(0, test_dir, Some("test1"), None, None)?;
+	let store = mwc_store::Store::new(0, test_dir, Some("test1"), None, None)?;
 
 	let key = [0, 0, 0, 1];
 	let value = [1, 1, 1, 1];
@@ -97,11 +93,11 @@ fn test_exists() -> Result<(), store::Error> {
 }
 
 #[test]
-fn test_iter() -> Result<(), store::Error> {
+fn test_iter() -> Result<(), mwc_store::Error> {
 	let test_dir = "target/test_iter";
 	setup(test_dir);
 
-	let store = store::Store::new(0, test_dir, Some("test1"), None, None)?;
+	let store = mwc_store::Store::new(0, test_dir, Some("test1"), None, None)?;
 
 	let key = [0, 0, 0, 1];
 	let value = [1, 1, 1, 1];
@@ -134,20 +130,20 @@ fn test_iter() -> Result<(), store::Error> {
 }
 
 #[test]
-fn lmdb_allocate() -> Result<(), store::Error> {
+fn lmdb_allocate() -> Result<(), mwc_store::Error> {
 	let test_dir = "target/lmdb_allocate";
 	setup(test_dir);
 	// Allocate more than the initial chunk, ensuring
 	// the DB resizes underneath
 	{
-		let store = store::Store::new(0, test_dir, Some("test1"), None, None)?;
+		let store = mwc_store::Store::new(0, test_dir, Some("test1"), None, None)?;
 
 		for i in 0..WRITE_CHUNK_SIZE * 2 {
 			println!("Allocating chunk: {}", i);
 			let chunk = PhatChunkStruct::new();
 			let key_val = format!("phat_chunk_set_1_{}", i);
 			let batch = store.batch_write()?;
-			let key = store::to_key(b'P', &key_val);
+			let key = mwc_store::to_key(b'P', &key_val);
 			batch.put_ser(&key, &chunk)?;
 			batch.commit()?;
 		}
@@ -157,13 +153,13 @@ fn lmdb_allocate() -> Result<(), store::Error> {
 	println!("***********************************");
 	// Open env again and keep adding
 	{
-		let store = store::Store::new(0, test_dir, Some("test1"), None, None)?;
+		let store = mwc_store::Store::new(0, test_dir, Some("test1"), None, None)?;
 		for i in 0..WRITE_CHUNK_SIZE * 2 {
 			println!("Allocating chunk: {}", i);
 			let chunk = PhatChunkStruct::new();
 			let key_val = format!("phat_chunk_set_2_{}", i);
 			let batch = store.batch_write()?;
-			let key = store::to_key(b'P', &key_val);
+			let key = mwc_store::to_key(b'P', &key_val);
 			batch.put_ser(&key, &chunk)?;
 			batch.commit()?;
 		}

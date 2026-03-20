@@ -13,11 +13,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use rand;
-
-use chrono::prelude::Utc;
-use croaring::{Bitmap, Portable};
-use rand::Rng;
+use mwc_crates::chrono::prelude::Utc;
+use mwc_crates::croaring::{Bitmap, Portable};
+use mwc_crates::rand;
+use mwc_crates::rand::Rng;
 
 // We can use "andnot" to rewind easily by passing in a "bitmask" of
 // all the subsequent pos we want to rewind.

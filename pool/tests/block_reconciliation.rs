@@ -15,19 +15,16 @@
 
 pub mod common;
 
-use self::core::core::hash::Hashed;
-use self::core::global;
-use self::keychain::{ExtKeychain, Keychain};
 use crate::common::ChainAdapter;
 use crate::common::*;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_util as util;
+use mwc_core::core::hash::Hashed;
+use mwc_core::global;
+use mwc_keychain::{ExtKeychain, Keychain};
 use std::sync::Arc;
 
 #[test]
 fn test_transaction_pool_block_reconciliation() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	global::set_local_accept_fee_base(1);

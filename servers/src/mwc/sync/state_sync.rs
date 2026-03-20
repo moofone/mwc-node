@@ -13,23 +13,25 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use crate::chain::{self, pibd_params, SyncState};
-use crate::core::core::{hash::Hashed, pmmr::segment::SegmentType};
 use crate::mwc::sync::sync_peers::SyncPeers;
 use crate::mwc::sync::sync_utils;
 use crate::mwc::sync::sync_utils::{RequestTracker, SyncRequestResponses, SyncResponse};
-use crate::p2p::{self, Capabilities, Peer};
-use crate::util::StopState;
-use chrono::prelude::{DateTime, Utc};
 use mwc_chain::pibd_params::PibdParams;
 use mwc_chain::txhashset::{BitmapChunk, Desegmenter};
+use mwc_chain::{self, pibd_params, SyncState};
 use mwc_chain::{Chain, SyncStatus};
 use mwc_core::core::hash::Hash;
+use mwc_core::core::{hash::Hashed, pmmr::segment::SegmentType};
 use mwc_core::core::{OutputIdentifier, Segment, SegmentTypeIdentifier, TxKernel};
+use mwc_crates::chrono::prelude::{DateTime, Utc};
+use mwc_crates::log::{debug, error, info};
+use mwc_crates::rand;
+use mwc_crates::rand::prelude::IteratorRandom;
+use mwc_crates::rand::seq::SliceRandom;
+use mwc_crates::secp::pedersen::RangeProof;
+use mwc_p2p::{self, Capabilities, Peer};
 use mwc_p2p::{Error, PeerAddr};
-use mwc_util::secp::pedersen::RangeProof;
-use rand::prelude::IteratorRandom;
-use rand::seq::SliceRandom;
+use mwc_util::StopState;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -65,7 +67,7 @@ pub struct StateSync {
 }
 
 impl StateSync {
-	pub fn new(chain: Arc<chain::Chain>) -> StateSync {
+	pub fn new(chain: Arc<Chain>) -> StateSync {
 		StateSync {
 			pibd_params: chain.get_pibd_params().clone(),
 			chain,
@@ -91,7 +93,7 @@ impl StateSync {
 
 	pub fn request(
 		&self,
-		in_peers: &Arc<p2p::Peers>,
+		in_peers: &Arc<mwc_p2p::Peers>,
 		sync_state: Arc<SyncState>,
 		sync_peers: &SyncPeers,
 		stop_state: Arc<StopState>,
@@ -600,7 +602,7 @@ impl StateSync {
 		&self,
 		key: &(SegmentType, u64),
 		peer: &PeerAddr,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<mwc_p2p::Peers>,
 		sync_peers: &SyncPeers,
 	) {
 		let _ = self.request_tracker.remove_request(key, peer);
@@ -671,7 +673,7 @@ impl StateSync {
 		peer: &PeerAddr,
 		archive_header_hash: &Hash,
 		segment: Segment<BitmapChunk>,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<mwc_p2p::Peers>,
 		sync_peers: &SyncPeers,
 	) -> Result<(), mwc_chain::Error> {
 		let key = (SegmentType::Bitmap, segment.leaf_offset());
@@ -711,7 +713,7 @@ impl StateSync {
 		peer: &PeerAddr,
 		archive_header_hash: &Hash,
 		segment: Segment<OutputIdentifier>,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<mwc_p2p::Peers>,
 		sync_peers: &SyncPeers,
 	) -> Result<(), mwc_chain::Error> {
 		let key = (SegmentType::Output, segment.leaf_offset());
@@ -750,7 +752,7 @@ impl StateSync {
 		peer: &PeerAddr,
 		archive_header_hash: &Hash,
 		segment: Segment<RangeProof>,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<mwc_p2p::Peers>,
 		sync_peers: &SyncPeers,
 	) -> Result<(), mwc_chain::Error> {
 		let key = (SegmentType::RangeProof, segment.leaf_offset());
@@ -790,7 +792,7 @@ impl StateSync {
 		peer: &PeerAddr,
 		archive_header_hash: &Hash,
 		segment: Segment<TxKernel>,
-		peers: &Arc<p2p::Peers>,
+		peers: &Arc<mwc_p2p::Peers>,
 		sync_peers: &SyncPeers,
 	) -> Result<(), mwc_chain::Error> {
 		let key = (SegmentType::Kernel, segment.leaf_offset());

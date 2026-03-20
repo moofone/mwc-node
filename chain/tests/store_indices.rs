@@ -13,9 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use self::core::core::hash::Hashed;
-use mwc_core as core;
-use mwc_util as util;
+use mwc_core::core::hash::Hashed;
 
 mod chain_test_helper;
 
@@ -23,7 +21,7 @@ use self::chain_test_helper::{clean_output_dir, mine_chain};
 
 #[test]
 fn test_store_indices() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 
 	let chain_dir = ".mwc_idx_1";
 	clean_output_dir(chain_dir);

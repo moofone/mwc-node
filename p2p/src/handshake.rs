@@ -15,9 +15,6 @@
 
 use crate::conn::Tracker;
 use crate::msg::{read_message, write_message, Hand, Msg, Shake, TorAddress, Type, USER_AGENT};
-use crate::mwc_core::core::hash::Hash;
-use crate::mwc_core::pow::Difficulty;
-use crate::mwc_core::ser::ProtocolVersion;
 use crate::peer::Peer;
 use crate::tor::arti::is_valid_onion_v3;
 use crate::tor::tcp_data_stream::TcpDataStream;
@@ -25,8 +22,12 @@ use crate::types::{
 	Capabilities, Direction, Error, P2PConfig, PeerAddr, PeerAddr::Ip, PeerAddr::Onion, PeerInfo,
 	PeerLiveInfo,
 };
+use mwc_core::core::hash::Hash;
 use mwc_core::global;
-use rand::{thread_rng, Rng};
+use mwc_core::pow::Difficulty;
+use mwc_core::ser::ProtocolVersion;
+use mwc_crates::log::{debug, info, trace};
+use mwc_crates::rand::{thread_rng, Rng};
 use std::collections::VecDeque;
 use std::io::Write;
 use std::net::SocketAddr;

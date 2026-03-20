@@ -17,16 +17,20 @@ use crate::tor::arti::is_arti_restarting;
 use crate::tor::arti_tracked::ArtiRegistrator;
 use crate::tor::tcp_data_stream::TcpDataStream;
 use crate::{Error, PeerAddr};
-use async_std::stream::StreamExt;
+use mwc_crates::async_std::stream::StreamExt;
+use mwc_crates::futures;
+use mwc_crates::log::{error, info, warn};
+use mwc_crates::tokio;
+use mwc_crates::tor_cell::relaycell::msg::Connected;
+use mwc_crates::tor_hsservice;
+use mwc_crates::tor_hsservice::status::State;
+use mwc_crates::tor_proto::client::stream::IncomingStreamRequest;
 use mwc_util::StopState;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
-use tor_cell::relaycell::msg::Connected;
-use tor_hsservice::status::State;
-use tor_proto::client::stream::IncomingStreamRequest;
 
 static SERVICE_COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -233,8 +237,8 @@ pub fn listen_onion_service<F, G, H, K>(
 				let stop_state = stop_state.clone();
 				loop {
 					let request_res = match arti::arti_async_block(async {
-						mwc_util::tokio::time::timeout(
-							mwc_util::tokio::time::Duration::from_secs(1),
+						tokio::time::timeout(
+							tokio::time::Duration::from_secs(1),
 							incoming_requests.next(),
 						)
 						.await
@@ -254,8 +258,8 @@ pub fn listen_onion_service<F, G, H, K>(
 							match request {
 								IncomingStreamRequest::Begin(begin) if begin.port() == 80 => {
 									let accept_result = match arti::arti_async_block(async move {
-										mwc_util::tokio::time::timeout(
-											mwc_util::tokio::time::Duration::from_secs(10),
+										tokio::time::timeout(
+											tokio::time::Duration::from_secs(10),
 											stream_request.accept(Connected::new_empty()),
 										)
 										.await

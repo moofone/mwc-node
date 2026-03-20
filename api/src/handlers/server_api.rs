@@ -14,14 +14,14 @@
 // limitations under the License.
 
 use super::utils::w;
-use crate::chain::{Chain, SyncState, SyncStatus};
-use crate::p2p;
 use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::types::*;
 use crate::web::*;
-use hyper::{Body, Request};
-use serde_json::json;
+use mwc_chain::{Chain, SyncState, SyncStatus};
+use mwc_crates::hyper::{Body, Request};
+use mwc_crates::serde_json;
+use mwc_crates::serde_json::json;
 use std::convert::TryInto;
 use std::sync::Weak;
 
@@ -43,7 +43,7 @@ impl Handler for IndexHandler {
 /// GET /v1/status
 pub struct StatusHandler {
 	pub chain: Weak<Chain>,
-	pub peers: Weak<p2p::Peers>,
+	pub peers: Weak<mwc_p2p::Peers>,
 	pub sync_state: Weak<SyncState>,
 }
 

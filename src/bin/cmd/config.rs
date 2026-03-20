@@ -14,8 +14,8 @@
 // limitations under the License.
 
 /// Mwc configuration file output command
-use crate::config::GlobalConfig;
-use crate::core::global;
+use mwc_config::GlobalConfig;
+use mwc_core::global;
 use std::env;
 
 /// Create a config file in the current directory

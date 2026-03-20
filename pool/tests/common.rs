@@ -15,25 +15,21 @@
 
 //! Common test functions
 
-use self::chain::types::{NoopAdapter, Options};
-use self::chain::Chain;
-use self::core::consensus;
-use self::core::core::hash::Hash;
-use self::core::core::{
+use mwc_chain::types::{NoopAdapter, Options};
+use mwc_chain::Chain;
+use mwc_core::consensus;
+use mwc_core::core::hash::Hash;
+use mwc_core::core::{
 	Block, BlockHeader, BlockSums, Inputs, KernelFeatures, OutputIdentifier, Transaction, TxKernel,
 };
-use self::core::genesis;
-use self::core::global;
-use self::core::libtx::{build, reward, ProofBuilder};
-use self::core::pow;
-use self::keychain::{BlindingFactor, ExtKeychain, ExtKeychainPath, Keychain};
-use self::pool::types::*;
-use self::pool::TransactionPool;
-use chrono::Duration;
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_pool as pool;
+use mwc_core::genesis;
+use mwc_core::global;
+use mwc_core::libtx::{build, reward, ProofBuilder};
+use mwc_core::pow;
+use mwc_crates::chrono::Duration;
+use mwc_keychain::{BlindingFactor, ExtKeychain, ExtKeychainPath, Keychain};
+use mwc_pool::types::*;
+use mwc_pool::TransactionPool;
 use std::collections::{HashSet, VecDeque};
 use std::convert::TryInto;
 use std::fs;
@@ -44,7 +40,7 @@ pub fn genesis_block<K>(keychain: &K) -> Block
 where
 	K: Keychain,
 {
-	let key_id = keychain::ExtKeychain::derive_key_id(1, 0, 0, 0, 0).unwrap();
+	let key_id = ExtKeychain::derive_key_id(1, 0, 0, 0, 0).unwrap();
 	let reward = reward::output(
 		0,
 		keychain,
@@ -164,10 +160,10 @@ impl BlockChain for ChainAdapter {
 			.map_err(|e| PoolError::Other(format!("failed to get block sums, {}", e)))
 	}
 
-	fn validate_tx(&self, tx: &Transaction) -> Result<(), pool::PoolError> {
+	fn validate_tx(&self, tx: &Transaction) -> Result<(), PoolError> {
 		self.chain.validate_tx(tx).map_err(|e| match e {
-			chain::Error::Transaction { source: txe } => txe.into(),
-			chain::Error::NRDRelativeHeight => PoolError::NRDKernelRelativeHeight,
+			mwc_chain::Error::Transaction { source: txe } => txe.into(),
+			mwc_chain::Error::NRDRelativeHeight => PoolError::NRDKernelRelativeHeight,
 			_ => PoolError::Other("failed to validate tx".into()),
 		})
 	}
@@ -225,7 +221,7 @@ where
 {
 	let output_sum = output_values.iter().sum::<u64>() as i64;
 
-	let coinbase_reward: u64 = core::consensus::MWC_FIRST_GROUP_REWARD;
+	let coinbase_reward: u64 = consensus::MWC_FIRST_GROUP_REWARD;
 
 	let fees: i64 = coinbase_reward as i64 - output_sum;
 	assert!(fees >= 0);

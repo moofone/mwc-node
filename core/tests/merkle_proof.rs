@@ -15,11 +15,10 @@
 
 mod common;
 
-use self::core::core::merkle_proof::MerkleProof;
-use self::core::core::pmmr::{ReadablePMMR, VecBackend, PMMR};
-use self::core::ser::{self, PMMRIndexHashable};
 use crate::common::TestElem;
-use mwc_core as core;
+use mwc_core::core::merkle_proof::MerkleProof;
+use mwc_core::core::pmmr::{ReadablePMMR, VecBackend, PMMR};
+use mwc_core::ser::{self, PMMRIndexHashable};
 
 #[test]
 fn empty_merkle_proof() {

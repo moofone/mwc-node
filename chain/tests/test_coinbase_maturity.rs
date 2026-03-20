@@ -13,18 +13,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use self::chain::types::NoopAdapter;
-use self::chain::Error;
-use self::core::core::KernelFeatures;
-use self::core::global::{self, ChainTypes};
-use self::core::libtx::{self, build, ProofBuilder};
-use self::core::{consensus, pow};
-use self::keychain::{ExtKeychain, ExtKeychainPath, Keychain};
-use chrono::Duration;
-use mwc_chain as chain;
-use mwc_core as core;
-use mwc_keychain as keychain;
-use mwc_util as util;
+use mwc_chain::types::NoopAdapter;
+use mwc_chain::Error;
+use mwc_core::core::KernelFeatures;
+use mwc_core::global::{self, ChainTypes};
+use mwc_core::libtx::{self, build, ProofBuilder};
+use mwc_core::{consensus, pow};
+use mwc_crates::chrono::Duration;
+use mwc_keychain::{ExtKeychain, ExtKeychainPath, Keychain};
 use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::sync::Arc;
@@ -35,7 +31,7 @@ fn clean_output_dir(dir_name: &str) {
 
 #[test]
 fn test_coinbase_maturity() {
-	util::init_test_logger();
+	mwc_util::init_test_logger();
 	let chain_dir = ".mwc_coinbase";
 	clean_output_dir(chain_dir);
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
@@ -44,7 +40,7 @@ fn test_coinbase_maturity() {
 	let genesis_block = pow::mine_genesis_block(0).unwrap();
 
 	{
-		let chain = chain::Chain::init(
+		let chain = mwc_chain::Chain::init(
 			0,
 			chain_dir.to_string(),
 			Arc::new(NoopAdapter {}),
@@ -75,7 +71,7 @@ fn test_coinbase_maturity() {
 		let reward =
 			libtx::reward::output(0, &keychain, &builder, &key_id1, 0, false, 1, chain.secp())
 				.unwrap();
-		let mut block = core::core::Block::new(
+		let mut block = mwc_core::core::Block::new(
 			0,
 			&prev,
 			&[],
@@ -103,7 +99,7 @@ fn test_coinbase_maturity() {
 		assert!(coinbase_output.is_coinbase());
 
 		chain
-			.process_block(block.clone(), chain::Options::MINE)
+			.process_block(block.clone(), mwc_chain::Options::MINE)
 			.unwrap();
 
 		let prev = chain.head_header().unwrap();
@@ -145,7 +141,7 @@ fn test_coinbase_maturity() {
 			chain.difficulty_iter().unwrap(),
 			&mut cache_values,
 		);
-		let mut block = core::core::Block::new(
+		let mut block = mwc_core::core::Block::new(
 			0,
 			&prev,
 			txs,
@@ -204,7 +200,7 @@ fn test_coinbase_maturity() {
 				chain.secp(),
 			)
 			.unwrap();
-			let mut block = core::core::Block::new(
+			let mut block = mwc_core::core::Block::new(
 				0,
 				&prev,
 				&[],
@@ -233,7 +229,7 @@ fn test_coinbase_maturity() {
 			assert!(coinbase_output.is_coinbase());
 
 			chain
-				.process_block(block.clone(), chain::Options::MINE)
+				.process_block(block.clone(), mwc_chain::Options::MINE)
 				.unwrap();
 
 			let prev = chain.head_header().unwrap();
@@ -275,7 +271,7 @@ fn test_coinbase_maturity() {
 				chain.difficulty_iter().unwrap(),
 				&mut cache_values,
 			);
-			let mut block = core::core::Block::new(
+			let mut block = mwc_core::core::Block::new(
 				0,
 				&prev,
 				txs,
@@ -334,7 +330,7 @@ fn test_coinbase_maturity() {
 					chain.difficulty_iter().unwrap(),
 					&mut cache_values,
 				);
-				let mut block = core::core::Block::new(
+				let mut block = mwc_core::core::Block::new(
 					0,
 					&prev,
 					&[],
@@ -357,7 +353,9 @@ fn test_coinbase_maturity() {
 				)
 				.unwrap();
 
-				chain.process_block(block, chain::Options::MINE).unwrap();
+				chain
+					.process_block(block, mwc_chain::Options::MINE)
+					.unwrap();
 			}
 
 			let prev = chain.head_header().unwrap();
@@ -387,7 +385,7 @@ fn test_coinbase_maturity() {
 				chain.secp(),
 			)
 			.unwrap();
-			let mut block = core::core::Block::new(
+			let mut block = mwc_core::core::Block::new(
 				0,
 				&prev,
 				txs,
@@ -411,7 +409,7 @@ fn test_coinbase_maturity() {
 			)
 			.unwrap();
 
-			let result = chain.process_block(block, chain::Options::MINE);
+			let result = chain.process_block(block, mwc_chain::Options::MINE);
 			match result {
 				Ok(_) => (),
 				Err(_) => panic!("we did not expect an error here"),
