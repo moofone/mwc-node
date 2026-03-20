@@ -34,7 +34,6 @@ crc = "1.8"
 croaring = "1.1"
 crossbeam = "0.8"
 crossbeam_utils = { package = "crossbeam-utils", version = "0.7" }
-crypto_box = "0.5"
 ctrlc = { version = "3.1", features = ["termination"] }
 cursive = { version = "0.21", default-features = false, features = ["pancurses-backend"] }
 cursive_table_view = "0.15.0"
@@ -49,14 +48,11 @@ env_logger = "0.7"
 filetime = "0.2"
 fs2 = "0.4"
 futures = "0.3.19"
-futures_timer = { package = "futures-timer", version = "3.0.2" }
-funty = "=1.1.0"
 hex = "0.4.3"
 hmac = "0.11"
 http = "0.2.12"
 humansize = "1.1.0"
 hyper = { version = "0.14", features = ["full"] }
-hyper_timeout = { package = "hyper-timeout", version = "0.4" }
 lazy_static = "1.4"
 libc = "0.2"
 linefeed = "0.6"
@@ -64,15 +60,12 @@ lmdb_zero = { package = "lmdb-zero", version = "0.4.4" }
 log = "0.4"
 log4rs = { version = "1.3", features = ["rolling_file_appender", "compound_policy", "size_trigger", "fixed_window_roller", "gzip"] }
 lru = "0.12"
-maplit = "1.0"
 memmap = "0.7"
 nanoid = "0.1.3"
 num = "0.2"
 num_bigint = { package = "num-bigint", version = "0.2" }
 num_cpus = { package = "num_cpus", version = "1" }
-once_cell = "1"
 pbkdf2 = "0.8"
-pretty_assertions = "0.6.1"
 prettytable = { package = "prettytable-rs", version = "0.10" }
 qr_code = "1.1.0"
 rand = "0.6"
@@ -82,14 +75,12 @@ reqwest = { version = "0.13", default-features = false, features = ["http2", "sy
 ring = "0.16"
 ripemd160 = "0.9"
 rpassword = "4.0"
-rusqlite = { version = "0.38", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "tls12"] }
 rustls_native_certs = { package = "rustls-native-certs", version = "0.6" }
 rustls_pemfile = { package = "rustls-pemfile", version = "2.2" }
 rustyline = "6"
 safelog = "0.8"
 secp256k1zkp = { package = "mwc_secp256k1zkp", git = "https://github.com/mwcproject/rust-secp256k1-zkp", version = "0.7.17", tag = "0.7.17", features = ["bullet-proof-sizing"] }
-secp256k1 = { version = "0.20.1", features = ["rand"] }
 semver = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -100,13 +91,10 @@ shlex = "1.3.0"
 signature = "1.1.0"
 siphasher = "0.3"
 smaz = "0.1"
-strum = "0.18"
-strum_macros = "0.18"
 sysinfo = "0.38"
 tempfile = "3.1"
 term = "0.6"
 thiserror = "1"
-timer = "0.2"
 tokio = { version = "1", features = ["full"] }
 tokio_rustls = { package = "tokio-rustls", version = "0.26" }
 tokio_socks = { package = "tokio-socks", version = "0.5" }
@@ -122,7 +110,6 @@ tor_llcrypto = { package = "tor-llcrypto", version = "0.40.0" }
 tor_proto = { package = "tor-proto", version = "0.40.0", features = ["stream-ctrl"] }
 tor_rtcompat = { package = "tor-rtcompat", version = "0.40.0", default-features = false, features = ["tokio", "rustls"] }
 tracing = "0.1.41"
-tracing_log = { package = "tracing-log", version = "0.2.0" }
 tracing_subscriber = { package = "tracing-subscriber", version = "0.3", default-features = false, features = ["registry", "std"] }
 ureq = "3"
 url = "2.1"
