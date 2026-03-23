@@ -40,6 +40,8 @@ tor_proto = { package = "tor-proto", version = "0.40.0", features = ["stream-ctr
 tor_rtcompat = { package = "tor-rtcompat", version = "0.40.0", default-features = false, features = ["tokio", "rustls"] }
 tracing = "0.1"
 tracing_subscriber = { package = "tracing-subscriber", version = "0.3", default-features = false, features = ["registry", "std"] }
+# Windows build linking fix, need only include the crate, no usage requred
+rusqlite = { version = "0.38", features = ["bundled"] }
 
 # Async runtimes and transport glue shared by Tor, REST, stratum, and p2p networking.
 async_std = { package = "async-std", version = "1.13" }
