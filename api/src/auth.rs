@@ -16,11 +16,13 @@
 use crate::router::{Handler, HandlerObj, ResponseFuture};
 use crate::web::response;
 use crate::RouterError;
+use mwc_crates::bytes::Bytes;
 use mwc_crates::futures::future::{err, ok};
+use mwc_crates::http_body_util::Full;
 use mwc_crates::hyper::header::{HeaderValue, AUTHORIZATION, WWW_AUTHENTICATE};
-use mwc_crates::hyper::{Body, Request, Response, StatusCode};
+use mwc_crates::hyper::{Request, Response, StatusCode};
 use mwc_crates::lazy_static::lazy_static;
-use mwc_crates::ring::constant_time::verify_slices_are_equal;
+use mwc_crates::subtle::ConstantTimeEq;
 
 lazy_static! {
 	pub static ref MWC_BASIC_REALM: HeaderValue =
@@ -53,7 +55,7 @@ impl BasicAuthMiddleware {
 impl Handler for BasicAuthMiddleware {
 	fn call(
 		&self,
-		req: Request<Body>,
+		req: Request<Bytes>,
 		mut handlers: Box<dyn Iterator<Item = HandlerObj>>,
 	) -> ResponseFuture {
 		let next_handler = match handlers.next() {
@@ -69,11 +71,10 @@ impl Handler for BasicAuthMiddleware {
 			}
 		}
 		if req.headers().contains_key(AUTHORIZATION)
-			&& verify_slices_are_equal(
-				req.headers()[AUTHORIZATION].as_bytes(),
-				&self.api_basic_auth.as_bytes(),
-			)
-			.is_ok()
+			&& req.headers()[AUTHORIZATION]
+				.as_bytes()
+				.ct_eq(self.api_basic_auth.as_bytes())
+				.into()
 		{
 			next_handler.call(req, handlers)
 		} else {
@@ -107,7 +108,7 @@ impl BasicAuthURIMiddleware {
 impl Handler for BasicAuthURIMiddleware {
 	fn call(
 		&self,
-		req: Request<Body>,
+		req: Request<Bytes>,
 		mut handlers: Box<dyn Iterator<Item = HandlerObj>>,
 	) -> ResponseFuture {
 		let next_handler = match handlers.next() {
@@ -119,11 +120,10 @@ impl Handler for BasicAuthURIMiddleware {
 		}
 		if req.uri().path() == self.target_uri {
 			if req.headers().contains_key(AUTHORIZATION)
-				&& verify_slices_are_equal(
-					req.headers()[AUTHORIZATION].as_bytes(),
-					&self.api_basic_auth.as_bytes(),
-				)
-				.is_ok()
+				&& req.headers()[AUTHORIZATION]
+					.as_bytes()
+					.ct_eq(self.api_basic_auth.as_bytes())
+					.into()
 			{
 				next_handler.call(req, handlers)
 			} else {
@@ -140,7 +140,7 @@ fn unauthorized_response(basic_realm: &HeaderValue) -> ResponseFuture {
 	match Response::builder()
 		.status(StatusCode::UNAUTHORIZED)
 		.header(WWW_AUTHENTICATE, basic_realm)
-		.body(Body::empty())
+		.body(Full::new(Bytes::new()))
 	{
 		Ok(resp) => Box::pin(ok(resp)),
 		Err(e) => Box::pin(err(RouterError::Internal(format!(

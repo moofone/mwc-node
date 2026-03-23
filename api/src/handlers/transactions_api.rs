@@ -18,7 +18,8 @@ use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::types::*;
 use crate::web::*;
-use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::hyper::{Request, StatusCode};
 use mwc_crates::secp::pedersen::Commitment;
 use std::sync::Weak;
 
@@ -158,7 +159,7 @@ impl TxHashSetHandler {
 }
 
 impl Handler for TxHashSetHandler {
-	fn get(&self, req: Request<Body>) -> ResponseFuture {
+	fn get(&self, req: Request<Bytes>) -> ResponseFuture {
 		// TODO: probably need to set a reasonable max limit here
 		let params = QueryParams::from(req.uri().query());
 		let last_n = parse_param_no_err!(params, "n", 10);

@@ -22,7 +22,8 @@ use mwc_core::core::hash::Hash;
 use mwc_core::core::hash::Hashed;
 use mwc_core::core::Transaction;
 use mwc_core::ser::{self, DeserializationMode, ProtocolVersion};
-use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::hyper::{Request, StatusCode};
 use mwc_crates::log::info;
 use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_crates::serde::{self, Deserialize, Serialize};
@@ -45,7 +46,7 @@ where
 	B: BlockChain,
 	P: PoolAdapter,
 {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		let pool_arc = w_fut!(&self.tx_pool);
 		let pool = pool_arc.read().unwrap_or_else(|e| e.into_inner());
 
@@ -138,7 +139,7 @@ where
 
 async fn update_pool<B, P>(
 	pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
-	req: Request<Body>,
+	req: Request<Bytes>,
 	secp: &Secp256k1,
 ) -> Result<(), Error>
 where
@@ -202,7 +203,7 @@ where
 	B: BlockChain + 'static,
 	P: PoolAdapter + 'static,
 {
-	fn post(&self, req: Request<Body>) -> ResponseFuture {
+	fn post(&self, req: Request<Bytes>) -> ResponseFuture {
 		let pool = self.tx_pool.clone();
 		Box::pin(async move {
 			let secp = Secp256k1::with_caps(ContextFlag::Commit);

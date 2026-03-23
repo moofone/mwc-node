@@ -27,7 +27,7 @@ use mwc_core::global;
 use mwc_core::pow::Difficulty;
 use mwc_core::ser::ProtocolVersion;
 use mwc_crates::log::{debug, info, trace};
-use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::rand::{rng, RngExt};
 use std::collections::VecDeque;
 use std::io::Write;
 use std::net::SocketAddr;
@@ -307,7 +307,7 @@ impl Handshake {
 
 	/// Generate a new random nonce and store it in our ring buffer
 	fn next_nonce(&self) -> u64 {
-		let nonce = thread_rng().gen();
+		let nonce = rng().random();
 
 		let mut nonces = self.nonces.write().unwrap_or_else(|e| e.into_inner());
 		nonces.push_back(nonce);

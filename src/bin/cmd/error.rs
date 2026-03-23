@@ -13,7 +13,6 @@
 // limitations under the License.
 
 use mwc_crates::term;
-use mwc_crates::thiserror;
 
 /// Error type wrapping underlying module errors.
 #[derive(Debug, thiserror::Error)]

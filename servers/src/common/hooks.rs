@@ -21,15 +21,8 @@ use mwc_chain::BlockStatus;
 use mwc_core::core;
 use mwc_core::core::hash::Hash;
 use mwc_core::core::hash::Hashed;
-use mwc_crates::futures::TryFutureExt;
-use mwc_crates::hyper;
-use mwc_crates::hyper::client::HttpConnector;
-use mwc_crates::hyper::header::HeaderValue;
-use mwc_crates::hyper::Client;
-use mwc_crates::hyper::{Body, Method, Request};
-use mwc_crates::hyper_rustls;
-use mwc_crates::hyper_rustls::HttpsConnector;
 use mwc_crates::log::{debug, error, info, warn};
+use mwc_crates::reqwest;
 use mwc_crates::serde::Serialize;
 use mwc_crates::serde_json;
 use mwc_crates::serde_json::{json, to_string};
@@ -170,15 +163,15 @@ impl ChainEvents for EventLogger {
 	}
 }
 
-fn parse_url(value: &Option<String>) -> Option<hyper::Uri> {
+fn parse_url(value: &Option<String>) -> Option<reqwest::Url> {
 	match value {
 		Some(url) => {
-			let uri: hyper::Uri = match url.parse() {
+			let uri: reqwest::Url = match url.parse() {
 				Ok(value) => value,
 				Err(_) => panic!("Invalid url : {}", url),
 			};
-			let scheme = uri.scheme().map(|s| s.as_str());
-			if (scheme != Some("http")) && (scheme != Some("https")) {
+			let scheme = uri.scheme();
+			if (scheme != "http") && (scheme != "https") {
 				panic!(
 					"Invalid url scheme {}, expected one of ['http', https']",
 					url
@@ -190,18 +183,18 @@ fn parse_url(value: &Option<String>) -> Option<hyper::Uri> {
 	}
 }
 
-/// A struct that holds the hyper/tokio runtime.
+/// A struct that holds the async webhook client.
 struct WebHook {
 	/// url to POST transaction data when a new transaction arrives from a peer
-	tx_received_url: Option<hyper::Uri>,
+	tx_received_url: Option<reqwest::Url>,
 	/// url to POST header data when a new header arrives from a peer
-	header_received_url: Option<hyper::Uri>,
+	header_received_url: Option<reqwest::Url>,
 	/// url to POST block data when a new block arrives from a peer
-	block_received_url: Option<hyper::Uri>,
+	block_received_url: Option<reqwest::Url>,
 	/// url to POST block data when a new block is accepted by our node (might be a reorg or a fork)
-	block_accepted_url: Option<hyper::Uri>,
-	/// The hyper client to be used for all requests
-	client: Client<HttpsConnector<HttpConnector>>,
+	block_accepted_url: Option<reqwest::Url>,
+	/// The reqwest client to be used for all requests
+	client: reqwest::Client,
 	/// Callback for lib usage
 	callback: Arc<Option<Box<dyn Fn(&str, &serde_json::Value) + Send + Sync>>>,
 }
@@ -209,10 +202,10 @@ struct WebHook {
 impl WebHook {
 	/// Instantiates a Webhook struct
 	fn new(
-		tx_received_url: Option<hyper::Uri>,
-		header_received_url: Option<hyper::Uri>,
-		block_received_url: Option<hyper::Uri>,
-		block_accepted_url: Option<hyper::Uri>,
+		tx_received_url: Option<reqwest::Url>,
+		header_received_url: Option<reqwest::Url>,
+		block_received_url: Option<reqwest::Url>,
+		block_accepted_url: Option<reqwest::Url>,
 		nthreads: u16,
 		timeout: u16,
 		callback: Arc<Option<Box<dyn Fn(&str, &serde_json::Value) + Send + Sync>>>,
@@ -224,15 +217,10 @@ impl WebHook {
 			nthreads, timeout
 		);
 
-		let https = hyper_rustls::HttpsConnectorBuilder::new()
-			.with_native_roots()
-			.https_only()
-			.enable_http1()
-			.build();
-
-		let client = Client::builder()
+		let client = reqwest::Client::builder()
 			.pool_idle_timeout(keep_alive)
-			.build::<_, hyper::Body>(https);
+			.build()
+			.expect("failed to build webhook reqwest client");
 
 		WebHook {
 			tx_received_url,
@@ -257,22 +245,22 @@ impl WebHook {
 		)
 	}
 
-	fn post(&self, url: hyper::Uri, data: String) {
-		let mut req = Request::new(Body::from(data));
-		*req.method_mut() = Method::POST;
-		*req.uri_mut() = url.clone();
-		req.headers_mut().insert(
-			hyper::header::CONTENT_TYPE,
-			HeaderValue::from_static("application/json"),
-		);
-
-		let future = self.client.request(req).map_err(move |e| {
-			warn!("Error sending POST request to {}, error: {}", url, e);
+	fn post(&self, url: reqwest::Url, data: String) {
+		let client = self.client.clone();
+		global_runtime().spawn(async move {
+			if let Err(e) = client
+				.post(url.clone())
+				.header(reqwest::header::CONTENT_TYPE, "application/json")
+				.body(data)
+				.send()
+				.await
+			{
+				warn!("Error sending POST request to {}, error: {}", url, e);
+			}
 		});
-
-		global_runtime().spawn(future);
 	}
-	fn make_request<T: Serialize>(&self, payload: &T, uri: &Option<hyper::Uri>) -> bool {
+
+	fn make_request<T: Serialize>(&self, payload: &T, uri: &Option<reqwest::Url>) -> bool {
 		if let Some(url) = uri {
 			let payload = match to_string(payload) {
 				Ok(serialized) => serialized,

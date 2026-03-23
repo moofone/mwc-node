@@ -26,8 +26,8 @@ use mwc_crates::futures::StreamExt;
 use mwc_crates::lazy_static::lazy_static;
 use mwc_crates::log::{debug, error, info};
 use mwc_crates::rand;
-use mwc_crates::rand::seq::SliceRandom;
-use mwc_crates::rand::Rng;
+use mwc_crates::rand::seq::IndexedRandom;
+use mwc_crates::rand::RngExt;
 use mwc_crates::rustls;
 use mwc_crates::safelog::DisplayRedacted;
 use mwc_crates::tokio;
@@ -150,7 +150,7 @@ pub const ARTI_DATA_EXPIRATION_TIME_SEC: i64 = 3600 * 24;
 
 /// Return a random probe URL.
 pub fn random_http_probe_url() -> &'static str {
-	match PROBE_URLS_HTTP.choose(&mut rand::thread_rng()) {
+	match PROBE_URLS_HTTP.choose(&mut rand::rng()) {
 		Some(s) => s,
 		None => "www.google.com",
 	}
@@ -646,10 +646,10 @@ impl ArtiCore {
 
 			// Let's try to connect to some of community bridges
 			let mut bridge_num = 0;
-			let mut rng = rand::thread_rng();
+			let mut rng = rand::rng();
 			for _ in 0..3 {
 				debug_assert!(COMMUNITY_TNLS.len() % 3 == 0);
-				let br_idx = rng.gen_range(0, COMMUNITY_TNLS.len() / 3);
+				let br_idx = rng.random_range(0..COMMUNITY_TNLS.len() / 3);
 
 				let bridge = format!(
 					"{}{} {} {} url=https://{}/{}{}{}",
@@ -1151,8 +1151,8 @@ pub fn is_valid_onion_v3(onion: &str) -> bool {
 #[test]
 #[ignore]
 fn test_arti_connection() {
-	use mwc_crates::ed25519_dalek::{ExpandedSecretKey, SecretKey as DalekSecretKey};
 	use mwc_crates::secp::{ContextFlag, Secp256k1, SecretKey};
+	use mwc_crates::tor_llcrypto::pk::ed25519::{ExpandedKeypair, Keypair};
 	use std::pin::Pin;
 
 	let res = start_arti(&TorConfig::default(), Path::new("/tmp/arti/"), true, false);
@@ -1164,18 +1164,19 @@ fn test_arti_connection() {
 		Pin<Box<dyn futures::Stream<Item = tor_hsservice::StreamRequest> + Send>>,
 	) = arti::access_arti(|tor_client| {
 		let secp = Secp256k1::with_caps(ContextFlag::None);
-		let sec_key = SecretKey::new(&secp, &mut rand::thread_rng());
-		let sec_key = DalekSecretKey::from_bytes(&sec_key.0).map_err(|e| {
-			Error::TorOnionService(format!("Unable to build a ed25519_dalek::SecretKey, {}", e))
-		})?;
-		let exp_key = ExpandedSecretKey::from(&sec_key);
-		let exp_key = exp_key.to_bytes();
+		let sec_key = SecretKey::new(&secp, &mut rand::rng());
+
+		// It is how Arti want as constract the keys. Our goal is to extract 32b of secret following 32b of hash.
+		// It is what to_secret_key_bytes does.
+		let keypair = Keypair::from_bytes(&sec_key.0);
+		let exp_key = ExpandedKeypair::from(&keypair);
+		let exp_key_bytes = exp_key.to_secret_key_bytes();
 
 		let (onion_service, onion_address, incoming_requests) = ArtiCore::start_onion_service(
 			0,
 			&tor_client,
 			"onion-service-test".to_string(),
-			exp_key,
+			exp_key_bytes,
 		)?;
 		Ok((
 			onion_service,

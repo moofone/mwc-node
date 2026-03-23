@@ -13,65 +13,66 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+use mwc_crates::bytes::Bytes;
 use mwc_crates::futures::future::{self, Future};
+use mwc_crates::http_body_util::Full;
 use mwc_crates::hyper::service::Service;
-use mwc_crates::hyper::{Body, Method, Request, Response, StatusCode};
+use mwc_crates::hyper::{Method, Request, Response, StatusCode};
 use mwc_crates::lazy_static::lazy_static;
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 
 lazy_static! {
 	static ref WILDCARD_HASH: u64 = calculate_hash(&"*");
 	static ref WILDCARD_STOP_HASH: u64 = calculate_hash(&"**");
 }
 
-pub type ResponseFuture = Pin<Box<dyn Future<Output = Result<Response<Body>, RouterError>> + Send>>;
+pub type ResponseFuture =
+	Pin<Box<dyn Future<Output = Result<Response<Full<Bytes>>, RouterError>> + Send>>;
 
 pub trait Handler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
-	fn post(&self, _req: Request<Body>) -> ResponseFuture {
+	fn post(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
-	fn put(&self, _req: Request<Body>) -> ResponseFuture {
+	fn put(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
-	fn patch(&self, _req: Request<Body>) -> ResponseFuture {
+	fn patch(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
-	fn delete(&self, _req: Request<Body>) -> ResponseFuture {
+	fn delete(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
-	fn head(&self, _req: Request<Body>) -> ResponseFuture {
+	fn head(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
-	fn options(&self, _req: Request<Body>) -> ResponseFuture {
+	fn options(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
-	fn trace(&self, _req: Request<Body>) -> ResponseFuture {
+	fn trace(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
-	fn connect(&self, _req: Request<Body>) -> ResponseFuture {
+	fn connect(&self, _req: Request<Bytes>) -> ResponseFuture {
 		not_found()
 	}
 
 	fn call(
 		&self,
-		req: Request<Body>,
+		req: Request<Bytes>,
 		mut _handlers: Box<dyn Iterator<Item = HandlerObj>>,
 	) -> ResponseFuture {
 		match *req.method() {
@@ -212,16 +213,12 @@ impl Router {
 	}
 }
 
-impl Service<Request<Body>> for Router {
-	type Response = Response<Body>;
+impl Service<Request<Bytes>> for Router {
+	type Response = Response<Full<Bytes>>;
 	type Error = RouterError;
 	type Future = ResponseFuture;
 
-	fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
-		Poll::Ready(Ok(()))
-	}
-
-	fn call(&mut self, req: Request<Body>) -> Self::Future {
+	fn call(&self, req: Request<Bytes>) -> Self::Future {
 		match self.get(req.uri().path()) {
 			Err(_) => not_found(),
 			Ok(mut handlers) => match handlers.next() {
@@ -274,7 +271,7 @@ impl Node {
 }
 
 pub fn not_found() -> ResponseFuture {
-	let mut response = Response::new(Body::empty());
+	let mut response = Response::new(Full::new(Bytes::new()));
 	*response.status_mut() = StatusCode::NOT_FOUND;
 	Box::pin(future::ok(response))
 }
@@ -310,12 +307,12 @@ mod tests {
 	struct HandlerImpl(u16);
 
 	impl Handler for HandlerImpl {
-		fn get(&self, _req: Request<Body>) -> ResponseFuture {
+		fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 			let code = self.0;
 			Box::pin(async move {
 				let res = Response::builder()
 					.status(code)
-					.body(Body::default())
+					.body(Full::new(Bytes::new()))
 					.unwrap();
 				Ok(res)
 			})
@@ -365,7 +362,7 @@ mod tests {
 					.unwrap()
 					.next()
 					.unwrap()
-					.get(Request::new(Body::default()))
+					.get(Request::new(Bytes::new()))
 					.await
 					.unwrap();
 				resp.status().as_u16()

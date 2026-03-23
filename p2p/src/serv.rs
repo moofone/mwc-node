@@ -34,8 +34,6 @@ use mwc_core::core::hash::Hash;
 use mwc_core::core::{OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
 use mwc_core::global;
 use mwc_core::pow::Difficulty;
-use mwc_crates::ed25519_dalek;
-use mwc_crates::ed25519_dalek::ExpandedSecretKey;
 use mwc_crates::log::{debug, trace};
 use mwc_crates::rand;
 use mwc_crates::secp::pedersen::RangeProof;
@@ -44,6 +42,7 @@ use mwc_crates::tokio;
 use mwc_crates::tokio::net::TcpStream;
 use mwc_crates::tokio::time::Duration;
 use mwc_crates::tokio_socks::tcp::Socks5Stream;
+use mwc_crates::tor_llcrypto::pk::ed25519::{ExpandedKeypair, Keypair};
 use mwc_crates::tor_proto::client::stream::DataStream;
 use mwc_util::run_global_async_block;
 use mwc_util::StopState;
@@ -244,29 +243,27 @@ impl Server {
 				} else {
 					// generate a new key, save it in the file for the reuse
 					let secp = Secp256k1::with_caps(ContextFlag::None);
-					let sec_key = SecretKey::new(&secp, &mut rand::thread_rng());
-					let sec_key =
-						ed25519_dalek::SecretKey::from_bytes(&sec_key.0).map_err(|e| {
-							Error::TorOnionService(format!(
-								"Unable to build a ed25519_dalek::SecretKey, {}",
-								e
-							))
-						})?;
-					let exp_key = ExpandedSecretKey::from(&sec_key);
-					let exp_key = exp_key.to_bytes();
+					let sec_key = SecretKey::new(&secp, &mut rand::rng());
+
+					// It is how Arti want as constract the keys. Our goal is to extract 32b of secret following 32b of hash.
+					// It is what to_secret_key_bytes does.
+					let keypair = Keypair::from_bytes(&sec_key.0);
+					let exp_key = ExpandedKeypair::from(&keypair);
+					let exp_key_bytes = exp_key.to_secret_key_bytes();
+
 					let mut file = File::create(&torkey_path).map_err(|e| {
 						Error::TorOnionService(format!(
 							"Unable to create tor id file {}, {}",
 							torkey_path, e
 						))
 					})?;
-					file.write_all(&exp_key).map_err(|e| {
+					file.write_all(&exp_key_bytes).map_err(|e| {
 						Error::TorOnionService(format!(
 							"Unable to write tor id into file {}, {}",
 							torkey_path, e
 						))
 					})?;
-					exp_key
+					exp_key_bytes
 				}
 			}
 		};

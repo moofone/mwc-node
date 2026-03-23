@@ -21,22 +21,24 @@
 
 use crate::router::{Handler, HandlerObj, ResponseFuture, Router, RouterError};
 use crate::web::response;
-use mwc_crates::async_stream;
+use mwc_crates::bytes::Bytes;
 use mwc_crates::futures::channel::oneshot;
-use mwc_crates::hyper::server::accept;
-use mwc_crates::hyper::service::make_service_fn;
-use mwc_crates::hyper::{Body, Request, Server, StatusCode};
+use mwc_crates::http_body_util::BodyExt;
+use mwc_crates::hyper::body::Incoming;
+use mwc_crates::hyper::service::{service_fn, Service};
+use mwc_crates::hyper::{Request, StatusCode};
+use mwc_crates::hyper_util::rt::{TokioExecutor, TokioIo};
+use mwc_crates::hyper_util::server::conn::auto::Builder as AutoBuilder;
 use mwc_crates::log::{debug, error, info, warn};
 use mwc_crates::rustls;
 use mwc_crates::rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use mwc_crates::rustls::ServerConfig;
 use mwc_crates::rustls_pemfile;
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
+use mwc_crates::tokio;
 use mwc_crates::tokio::net::TcpListener;
 use mwc_crates::tokio_rustls::TlsAcceptor;
 use mwc_util::run_global_async_block;
-use std::convert::Infallible;
 use std::fs::File;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -166,23 +168,58 @@ impl ApiServer {
 			));
 		}
 
-		let (tx, rx): (oneshot::Sender<()>, oneshot::Receiver<()>) = oneshot::channel();
-
+		let (tx, mut rx): (oneshot::Sender<()>, oneshot::Receiver<()>) = oneshot::channel();
 		self.shutdown_sender = Some(tx);
 		thread::Builder::new()
 			.name("apis".to_string())
 			.spawn(move || {
 				let server = async move {
-					let server = Server::bind(&addr)
-						.serve(make_service_fn(move |_| {
-							let router = router.clone();
-							async move { Ok::<_, Infallible>(router) }
-						}))
-						.with_graceful_shutdown(async {
-							rx.await.ok();
-						});
+					let listener = TcpListener::bind(addr).await.map_err(|e| {
+						Error::Internal(format!("Unable to bind to {:?}, {}", addr, e))
+					})?;
 
-					server.await
+					loop {
+						tokio::select! {
+							_ = &mut rx => {
+								break;
+							}
+							accepted = listener.accept() => {
+								let (stream, _peer_addr) = match accepted {
+									Ok(v) => v,
+									Err(e) => {
+										warn!("Error accepting connection: {}", e);
+										continue;
+									}
+								};
+
+								let router = router.clone();
+								tokio::spawn(async move {
+									let io = TokioIo::new(stream);
+									let service = service_fn(move |req: Request<Incoming>| {
+										let router = router.clone();
+										async move {
+											let (parts, body) = req.into_parts();
+											let body = body
+												.collect()
+												.await
+												.map_err(|e| RouterError::Internal(format!("failed to read request body: {}", e)))?
+												.to_bytes();
+											router.call(Request::from_parts(parts, body)).await
+										}
+									});
+
+									if let Err(e) = AutoBuilder::new(TokioExecutor::new())
+										.serve_connection_with_upgrades(io, service)
+										.await
+									{
+										warn!("HTTP API connection error: {}", e);
+									}
+								});
+							}
+						}
+					}
+
+					Ok::<(), Error>(())
 				};
 
 				if let Err(e) = run_global_async_block(server) {
@@ -206,7 +243,7 @@ impl ApiServer {
 			));
 		}
 
-		let (tx, rx): (oneshot::Sender<()>, oneshot::Receiver<()>) = oneshot::channel();
+		let (tx, mut rx): (oneshot::Sender<()>, oneshot::Receiver<()>) = oneshot::channel();
 		self.shutdown_sender = Some(tx);
 
 		// Building certificates here because we want to handle certificates failures with panic.
@@ -227,39 +264,62 @@ impl ApiServer {
 			.name("apis".to_string())
 			.spawn(move || {
 				let server = async move {
-					let listener = TcpListener::bind(&addr).await.map_err(|e| {
-						Error::Internal(format!("Unable to to bind to {:?}, {}", addr, e))
+					let listener = TcpListener::bind(addr).await.map_err(|e| {
+						Error::Internal(format!("Unable to bind to {:?}, {}", addr, e))
 					})?;
 
-					let tls_stream = async_stream::stream! {
-						loop {
-							let (socket, _addr) = match listener.accept().await {
-								Ok(conn) => conn,
-								Err(e) => {
-									warn!("Error accepting connection: {}", e);
-									continue;
-								}
-							};
+					loop {
+						tokio::select! {
+							_ = &mut rx => {
+								break;
+							}
+							accepted = listener.accept() => {
+								let (socket, peer_addr) = match accepted {
+									Ok(conn) => conn,
+									Err(e) => {
+										warn!("Error accepting connection: {}", e);
+										continue;
+									}
+								};
 
-							match acceptor.accept(socket).await {
-								Ok(stream) => yield Ok::<_, std::io::Error>(stream),
-								Err(_) => continue,
+								let acceptor = acceptor.clone();
+								let router = router.clone();
+
+								tokio::spawn(async move {
+									let tls_stream = match acceptor.accept(socket).await {
+										Ok(stream) => stream,
+										Err(e) => {
+											warn!("TLS handshake error from {}: {}", peer_addr, e);
+											return;
+										}
+									};
+
+									let io = TokioIo::new(tls_stream);
+									let service = service_fn(move |req: Request<Incoming>| {
+										let router = router.clone();
+										async move {
+											let (parts, body) = req.into_parts();
+											let body = body
+												.collect()
+												.await
+												.map_err(|e| RouterError::Internal(format!("failed to read request body: {}", e)))?
+												.to_bytes();
+											router.call(Request::from_parts(parts, body)).await
+										}
+									});
+
+									if let Err(e) = AutoBuilder::new(TokioExecutor::new())
+										.serve_connection_with_upgrades(io, service)
+										.await
+									{
+										warn!("Error serving TLS connection from {}: {}", peer_addr, e);
+									}
+								});
 							}
 						}
-					};
+					}
 
-					let server = Server::builder(accept::from_stream(tls_stream))
-						.serve(make_service_fn(move |_| {
-							let router = router.clone();
-							async move { Ok::<_, Infallible>(router) }
-						}))
-						.with_graceful_shutdown(async {
-							rx.await.ok();
-						});
-
-					server
-						.await
-						.map_err(|e| Error::Internal(format!("Server running errpr, {}", e)))
+					Ok::<(), Error>(())
 				};
 
 				if let Err(e) = run_global_async_block(server) {
@@ -295,7 +355,7 @@ pub struct LoggingMiddleware {}
 impl Handler for LoggingMiddleware {
 	fn call(
 		&self,
-		req: Request<Body>,
+		req: Request<Bytes>,
 		mut handlers: Box<dyn Iterator<Item = HandlerObj>>,
 	) -> ResponseFuture {
 		debug!("REST call: {} {}", req.method(), req.uri().path());

@@ -31,8 +31,8 @@ use mwc_crates::chrono::prelude::{DateTime, Utc};
 use mwc_crates::chrono::Duration;
 use mwc_crates::log::{debug, error, info};
 use mwc_crates::rand;
+use mwc_crates::rand::prelude::IndexedRandom;
 use mwc_crates::rand::seq::IteratorRandom;
-use mwc_crates::rand::seq::SliceRandom;
 use mwc_p2p::PeerAddr;
 use mwc_p2p::{self, Capabilities, Peer};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -694,7 +694,7 @@ impl HeaderSync {
 				)?;
 
 				// let's do retry requests first.
-				let mut rng = rand::thread_rng();
+				let mut rng = rand::rng();
 				let now = Utc::now();
 
 				// Whoever lock, can send duplicate requests
@@ -716,7 +716,7 @@ impl HeaderSync {
 								.iter()
 								.filter(|p| p.info.addr != requested_peer)
 								.cloned()
-								.choose_multiple(&mut rng, 2);
+								.sample(&mut rng, 2);
 
 							if dup_peers.len() == 0 {
 								break;
@@ -785,7 +785,7 @@ impl HeaderSync {
 				if need_request > 0 {
 					// Free requests, lets duplicated some random from the expected buffer
 					let duplicate_reqs: Vec<(Hash, u64)> = waiting_reqs
-						.choose_multiple(&mut rng, need_request)
+						.sample(&mut rng, need_request)
 						.cloned()
 						.collect();
 					for (hash, height) in duplicate_reqs {

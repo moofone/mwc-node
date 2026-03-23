@@ -24,7 +24,6 @@ use mwc_core::core::transaction::{self, Transaction};
 use mwc_core::core::{BlockHeader, BlockSums, Inputs, OutputIdentifier};
 use mwc_crates::chrono::prelude::*;
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
 
 /// Dandelion "epoch" length.
 const DANDELION_EPOCH_SECS: u16 = 600;

@@ -563,12 +563,12 @@ mod tests {
 		BinReader, BinWriter, DeserializationMode, ProtocolVersion, Readable, Writeable,
 	};
 	use mwc_crates::byteorder::ReadBytesExt;
-	use mwc_crates::rand::thread_rng;
-	use mwc_crates::rand::Rng;
+	use mwc_crates::rand::rng;
+	use mwc_crates::rand::RngExt;
 	use std::io::Cursor;
 
 	fn test_roundtrip(entries: usize, inverse: bool, encoding: u8, length: usize, n_blocks: usize) {
-		let mut rng = thread_rng();
+		let mut rng = rng();
 		let mut block = BitmapBlock::new(n_blocks);
 		if inverse {
 			block.inner.negate();
@@ -579,7 +579,7 @@ mod tests {
 		// Flip `entries` bits in random spots
 		let mut count = 0;
 		while count < entries {
-			let idx = rng.gen_range(0, range_size);
+			let idx = rng.random_range(0..range_size);
 			if block.inner.get(idx).unwrap() == inverse {
 				count += 1;
 				block.inner.set(idx, !inverse);
@@ -613,36 +613,32 @@ mod tests {
 	#[test]
 	fn block_ser_roundtrip() {
 		let threshold = BitmapBlock::NBITS as usize / 16;
-		let entries = thread_rng().gen_range(threshold, 4 * threshold);
+		let entries = rng().random_range(threshold..4 * threshold);
 		test_roundtrip(entries, false, 0, 2 + BitmapBlock::NBITS as usize / 8, 64);
 		test_roundtrip(entries, true, 0, 2 + BitmapBlock::NBITS as usize / 8, 64);
 	}
 
 	#[test]
 	fn sparse_block_ser_roundtrip() {
-		let entries =
-			thread_rng().gen_range(BitmapChunk::LEN_BITS, BitmapBlock::NBITS as usize / 16);
+		let entries = rng().random_range(BitmapChunk::LEN_BITS..BitmapBlock::NBITS as usize / 16);
 		test_roundtrip(entries, false, 1, 4 + 2 * entries, 64);
 	}
 
 	#[test]
 	fn sparse_unfull_block_ser_roundtrip() {
-		let entries =
-			thread_rng().gen_range(BitmapChunk::LEN_BITS, BitmapBlock::NBITS as usize / 16);
+		let entries = rng().random_range(BitmapChunk::LEN_BITS..BitmapBlock::NBITS as usize / 16);
 		test_roundtrip(entries, false, 1, 4 + 2 * entries, 61);
 	}
 
 	#[test]
 	fn abdundant_block_ser_roundtrip() {
-		let entries =
-			thread_rng().gen_range(BitmapChunk::LEN_BITS, BitmapBlock::NBITS as usize / 16);
+		let entries = rng().random_range(BitmapChunk::LEN_BITS..BitmapBlock::NBITS as usize / 16);
 		test_roundtrip(entries, true, 2, 4 + 2 * entries, 64);
 	}
 
 	#[test]
 	fn abdundant_unfull_block_ser_roundtrip() {
-		let entries =
-			thread_rng().gen_range(BitmapChunk::LEN_BITS, BitmapBlock::NBITS as usize / 16);
+		let entries = rng().random_range(BitmapChunk::LEN_BITS..BitmapBlock::NBITS as usize / 16);
 		test_roundtrip(entries, true, 2, 4 + 2 * entries, 61);
 	}
 }

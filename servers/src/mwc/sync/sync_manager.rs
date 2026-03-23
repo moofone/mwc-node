@@ -30,7 +30,7 @@ use mwc_core::core::{Block, OutputIdentifier, Segment, TxKernel};
 use mwc_crates::chrono::Duration;
 use mwc_crates::log::{debug, error};
 use mwc_crates::rand;
-use mwc_crates::rand::Rng;
+use mwc_crates::rand::RngExt;
 use mwc_crates::secp::pedersen::RangeProof;
 use mwc_p2p::{Capabilities, PeerAddr, Peers};
 use mwc_util::StopState;
@@ -126,8 +126,8 @@ impl SyncManager {
 		let mut offline2 = self.state_sync_peers.apply_peers_status(peers);
 
 		offline1.append(&mut offline2);
-		let mut rng = rand::thread_rng();
-		offline1.retain(|_| rng.gen_range(0, 10) != 7); // We want to exclude some, because peer might become online
+		let mut rng = rand::rng();
+		offline1.retain(|_| rng.random_range(0..10) != 7); // We want to exclude some, because peer might become online
 		peers.set_excluded_peers(&offline1);
 
 		let mut best_height = peers

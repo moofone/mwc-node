@@ -20,7 +20,7 @@ use crate::core::hash::{DefaultHashable, Hashed};
 use crate::core::id::ShortIdentifiable;
 use crate::core::{Output, ShortId, TxKernel};
 use crate::ser::{self, read_multi, Readable, Reader, VerifySortedAndUnique, Writeable, Writer};
-use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::rand::{rng, RngExt};
 
 /// Container for full (full) outputs and kernels and kern_ids for a compact block.
 #[derive(Debug, Clone)]
@@ -187,7 +187,7 @@ impl CompactBlock {
 	/// Convert Block into Compact block. Can't use From trait because conversion can return error
 	pub fn from(block: Block) -> Result<Self, Error> {
 		let header = block.header.clone();
-		let nonce = thread_rng().gen();
+		let nonce = rng().random();
 
 		let out_full = block
 			.outputs()

@@ -41,7 +41,7 @@ use tor_llcrypto::pk::ed25519;
 use tor_proto::client::stream::{DataReader, DataWriter, IncomingStreamRequest};
 use tor_rtcompat::PreferredRuntime;
 
-#[derive(Debug, mwc_crates::thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum Error {
 	#[error("p2p Connection error, {0}")]
 	Connection(io::Error),

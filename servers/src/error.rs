@@ -15,7 +15,6 @@
 
 //! Implementation specific error types
 use mwc_crates::secp;
-use mwc_crates::thiserror;
 use mwc_util::OnionV3Error;
 
 /// Error definition

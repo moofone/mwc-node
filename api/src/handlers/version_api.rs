@@ -18,7 +18,8 @@ use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::types::Version;
 use crate::web::*;
-use mwc_crates::hyper::{Body, Request};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::hyper::Request;
 use std::sync::Weak;
 
 const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -43,7 +44,7 @@ impl VersionHandler {
 }
 
 impl Handler for VersionHandler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		result_to_response(self.get_version())
 	}
 }

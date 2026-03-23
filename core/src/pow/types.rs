@@ -18,14 +18,14 @@ use crate::core::hash::{DefaultHashable, Hashed};
 use crate::global;
 use crate::pow::error::Error;
 use crate::ser::{self, DeserializationMode, Readable, Reader, Writeable, Writer};
-use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::rand::{rng, RngExt};
 use mwc_crates::serde::{self, de, Deserialize, Deserializer, Serialize, Serializer};
 /// Types for a Cuck(at)oo proof of work and its encapsulation as a fully usable
 /// proof of work within a block header.
 use std::cmp::{max, min};
+use std::fmt;
 use std::ops::{Add, Div, Mul, Sub};
 use std::u64;
-use std::{fmt, iter};
 
 /// Generic trait for a solver/verifier providing common interface into Cuckoo-family PoW
 /// Mostly used for verification, but also for test mining if necessary
@@ -386,12 +386,11 @@ impl Proof {
 	/// don't fail due to duplicate hashes
 	pub fn random(context_id: u32, proof_size: usize) -> Proof {
 		let edge_bits = global::min_edge_bits(context_id);
-		let nonce_mask = (1 << edge_bits) - 1;
-		let mut rng = thread_rng();
+		let nonce_mask: u64 = (1 << edge_bits) - 1;
+		let mut rng = rng();
 		// force the random num to be within edge_bits bits
-		let mut v: Vec<u64> = iter::repeat(())
-			.map(|()| (rng.gen::<u32>() & nonce_mask) as u64)
-			.take(proof_size)
+		let mut v: Vec<u64> = (0..proof_size)
+			.map(|_| rng.random::<u64>() & nonce_mask as u64)
 			.collect();
 		v.sort_unstable();
 		Proof {
@@ -552,7 +551,6 @@ impl Writeable for Proof {
 mod tests {
 	use super::*;
 	use crate::ser::{BinReader, BinWriter, DeserializationMode, ProtocolVersion};
-	use mwc_crates::rand::Rng;
 	use std::io::Cursor;
 
 	#[test]
@@ -582,17 +580,17 @@ mod tests {
 	}
 
 	fn gen_proof(bits: u32) -> Vec<u64> {
-		let mut rng = thread_rng();
+		let from = u64::pow(2, bits - 1);
+		let to = if bits == 64 {
+			std::u64::MAX
+		} else {
+			u64::pow(2, bits)
+		};
+
+		let mut rng = rng();
 		let mut v = Vec::with_capacity(42);
 		for _ in 0..42 {
-			v.push(rng.gen_range(
-				u64::pow(2, bits - 1),
-				if bits == 64 {
-					std::u64::MAX
-				} else {
-					u64::pow(2, bits)
-				},
-			))
+			v.push(rng.random_range(from..to))
 		}
 		v
 	}

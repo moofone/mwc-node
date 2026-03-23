@@ -14,13 +14,13 @@
 // limitations under the License.
 
 use crate::hex::from_hex;
-use mwc_crates::data_encoding::BASE32;
 use mwc_crates::ed25519_dalek;
+use mwc_crates::safelog::DispUnredacted;
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::sha3::{Digest, Sha3_256};
-use mwc_crates::thiserror;
+use mwc_crates::tor_hsservice::HsId;
 use std::convert::TryFrom;
 use std::fmt;
+use std::str::FromStr;
 
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(crate = "serde")]
@@ -54,22 +54,14 @@ impl OnionV3Address {
 
 	/// populate from a private key
 	pub fn from_private(key: &[u8; 32]) -> Result<Self, OnionV3Error> {
-		let d_skey = match ed25519_dalek::SecretKey::from_bytes(key) {
-			Ok(k) => k,
-			Err(e) => {
-				return Err(OnionV3Error::InvalidPrivateKey(format!(
-					"Unable to create public key: {}",
-					e
-				)));
-			}
-		};
-		let d_pub_key: ed25519_dalek::PublicKey = (&d_skey).into();
-		Ok(OnionV3Address(*d_pub_key.as_bytes()))
+		let d_skey = ed25519_dalek::SigningKey::from_bytes(key);
+		let d_pub_key = d_skey.verifying_key();
+		Ok(OnionV3Address(d_pub_key.to_bytes()))
 	}
 
 	/// return dalek public key
-	pub fn to_ed25519(&self) -> Result<ed25519_dalek::PublicKey, OnionV3Error> {
-		let d_skey = match ed25519_dalek::PublicKey::from_bytes(&self.0) {
+	pub fn to_ed25519(&self) -> Result<ed25519_dalek::VerifyingKey, OnionV3Error> {
+		let d_skey = match ed25519_dalek::VerifyingKey::from_bytes(&self.0) {
 			Ok(k) => k,
 			Err(e) => {
 				return Err(OnionV3Error::InvalidPrivateKey(format!(
@@ -82,21 +74,10 @@ impl OnionV3Address {
 	}
 
 	/// Return as onion v3 address string
-	fn to_ov3_str(&self) -> String {
-		// calculate checksum
-		let mut hasher = Sha3_256::new();
-		hasher.input(b".onion checksum");
-		hasher.input(self.0);
-		hasher.input([0x03u8]);
-		let checksum = hasher.result();
-
-		let mut address_bytes = self.0.to_vec();
-		address_bytes.push(checksum[0]);
-		address_bytes.push(checksum[1]);
-		address_bytes.push(0x03u8);
-
-		let ret = BASE32.encode(&address_bytes);
-		ret.to_lowercase()
+	pub fn to_ov3_str(&self) -> String {
+		let hsid = HsId::from(self.0);
+		let onion = DispUnredacted(&hsid).to_string();
+		onion.strip_suffix(".onion").unwrap_or(&onion).to_string()
 	}
 }
 
@@ -123,43 +104,41 @@ impl TryFrom<&str> for OnionV3Address {
 			}
 		};
 
-		// Otherwise try to parse as onion V3 address
-		let mut input = input.to_uppercase();
-		if input.starts_with("HTTP://") || input.starts_with("HTTPS://") {
-			input = input.replace("HTTP://", "");
-			input = input.replace("HTTPS://", "");
+		let mut s = input.trim().to_lowercase();
+
+		// Accept URLs too, like your current code did.
+		if let Some(rest) = s.strip_prefix("http://") {
+			s = rest.to_string();
+		} else if let Some(rest) = s.strip_prefix("https://") {
+			s = rest.to_string();
 		}
-		if input.ends_with(".ONION") {
-			input = input.replace(".ONION", "");
+
+		// If a full URL/path was passed, keep only the host part.
+		if let Some((host, _)) = s.split_once('/') {
+			s = host.to_string();
 		}
-		let orig_address_raw = input.clone();
-		// for now, just check input is the right length and try and decode from base32
-		if input.len() != 56 {
-			return Err(OnionV3Error::AddressDecoding(
-				"(Interpreted as Base32 String) Input address is wrong length".to_owned(),
-			));
-		}
-		let address = match BASE32.decode(input.as_bytes()) {
-			Ok(a) => a,
-			Err(_) => {
-				return Err(OnionV3Error::AddressDecoding(
-					"(Interpreted as Base32 String) Input address is not base 32".to_owned(),
-				));
-			}
+
+		// Normalize to the representation HsId::from_str expects: "... .onion"
+		let onion_host = if s.ends_with(".onion") {
+			s
+		} else {
+			format!("{}.onion", s)
 		};
 
-		let mut retval = OnionV3Address([0; 32]);
-		retval.0.copy_from_slice(&address[0..32]);
+		let hsid = HsId::from_str(&onion_host).map_err(|e| {
+			OnionV3Error::AddressDecoding(format!("Provided onion V3 address is invalid, {}", e))
+		})?;
 
-		let test_v3 = retval.to_ov3_str();
-		if test_v3.to_uppercase() != orig_address_raw.to_uppercase() {
-			return Err(OnionV3Error::AddressDecoding(
-				"(Interpreted as Base32 String) Provided onion V3 address is invalid (no match)"
-					.to_owned(),
-			));
-		}
+		let key_bytes: [u8; 32] = *hsid.as_ref();
 
-		Ok(retval)
+		let _ = ed25519_dalek::VerifyingKey::from_bytes(&key_bytes).map_err(|e| {
+			OnionV3Error::AddressDecoding(format!(
+				"Provided onion V3 address is invalid (parsing dalek key), {}",
+				e
+			))
+		})?;
+
+		Ok(OnionV3Address(key_bytes))
 	}
 }
 

@@ -20,7 +20,6 @@ use crate::core::pmmr;
 use crate::ser;
 use crate::ser::{PMMRIndexHashable, Readable, Reader, Writeable, Writer};
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
 use util::ToHex;
 
 /// Merkle proof errors.

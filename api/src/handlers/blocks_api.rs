@@ -19,7 +19,8 @@ use crate::types::*;
 use crate::web::*;
 use mwc_core::core::hash::Hash;
 use mwc_core::core::hash::Hashed;
-use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::hyper::{Request, StatusCode};
 use mwc_crates::lazy_static::lazy_static;
 use mwc_crates::regex::Regex;
 use mwc_crates::url;
@@ -142,7 +143,7 @@ impl HeaderHandler {
 }
 
 impl Handler for HeaderHandler {
-	fn get(&self, req: Request<Body>) -> ResponseFuture {
+	fn get(&self, req: Request<Bytes>) -> ResponseFuture {
 		let el = right_path_element!(req);
 		result_to_response(self.get_header(el.to_string()))
 	}
@@ -357,7 +358,7 @@ fn check_block_param(input: &str) -> Result<(), Error> {
 }
 
 impl Handler for BlockHandler {
-	fn get(&self, req: Request<Body>) -> ResponseFuture {
+	fn get(&self, req: Request<Bytes>) -> ResponseFuture {
 		let el = right_path_element!(req);
 		let h = match self.parse_input(el.to_string()) {
 			Err(e) => {

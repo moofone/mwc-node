@@ -36,7 +36,6 @@ use mwc_crates::log::{error, trace};
 use mwc_crates::secp;
 use mwc_crates::secp::Secp256k1;
 use mwc_crates::serde::{self, Serialize};
-use mwc_crates::thiserror;
 use util::from_hex;
 
 /// Errors thrown by Block validation

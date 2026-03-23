@@ -672,7 +672,7 @@ pub async fn run_libp2p_node(
 					last_reconnect = now;
 					// let's try to make a new connection if needed
 					let nw_info: NetworkInfo = Swarm::network_info(&swarm);
-					let mut rng = rand::thread_rng();
+					let mut rng = rand::rng();
 
 					debug!(
 						"Processing libp2p reconnection task. Has connections: {},  {:?}",
@@ -839,7 +839,18 @@ pub fn validate_integrity_message(
 	};
 
 	// Checking if public key match the signature.
-	let sender_address_pk = match ed25519_dalek::PublicKey::from_bytes(&ser.pop_vec()) {
+	let sender_address_pk_bytes: [u8; 32] = match ser.pop_vec().try_into() {
+		Ok(pk) => pk,
+		Err(_) => {
+			debug!(
+				"Get invalid message from peer {}. Sender address PK is invalid length",
+				peer_id
+			);
+			return Ok((0, String::new()));
+		}
+	};
+	let sender_address_pk = match ed25519_dalek::VerifyingKey::from_bytes(&sender_address_pk_bytes)
+	{
 		Ok(pk) => pk,
 		Err(e) => {
 			debug!(
@@ -978,7 +989,7 @@ pub fn read_message_data(message: &Vec<u8>) -> Vec<u8> {
 /// message_data - message to send, that is written into the package
 pub fn build_integrity_message(
 	kernel_excess: &Commitment,
-	tor_pk: &ed25519_dalek::PublicKey,
+	tor_pk: &ed25519_dalek::VerifyingKey,
 	signature: &Signature,
 	message_data: &[u8],
 	secp: &Secp256k1,

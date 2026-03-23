@@ -31,7 +31,6 @@
 
 use mwc_crates::digest::Digest;
 use mwc_crates::sha2::Sha256;
-use mwc_crates::thiserror;
 use std::{fmt, str};
 
 use mwc_crates::byteorder::{ByteOrder, LittleEndian};
@@ -41,11 +40,9 @@ pub fn sha256d_hash(data: &[u8]) -> [u8; 32] {
 	let mut ret = [0; 32];
 	let mut sha2 = Sha256::new();
 	sha2.update(data);
-	#[allow(deprecated)]
 	ret.copy_from_slice(sha2.finalize().as_slice());
 	sha2 = Sha256::new();
 	sha2.update(&ret);
-	#[allow(deprecated)]
 	ret.copy_from_slice(sha2.finalize().as_slice());
 	ret
 }

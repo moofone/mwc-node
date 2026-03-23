@@ -391,7 +391,7 @@ impl BodySync {
 				return Ok(waiting_heights);
 			}
 
-			let mut rng = rand::thread_rng();
+			let mut rng = rand::rng();
 			let now = Utc::now();
 
 			let mut new_requests: Vec<(u64, Hash)> = Vec::new();
@@ -464,7 +464,7 @@ impl BodySync {
 										.height >= height
 							})
 							.cloned()
-							.choose_multiple(&mut rng, 2);
+							.sample(&mut rng, 2);
 
 						if dup_peers.len() == 0 {
 							break;
@@ -560,13 +560,12 @@ impl BodySync {
 	) -> Result<(), mwc_chain::Error> {
 		debug_assert!(need_request > 0);
 
-		let mut rng = rand::thread_rng();
+		let mut rng = rand::rng();
 		let now = Utc::now();
 
 		// Free requests, lets duplicated some random from the expected buffer
-		let duplicate_reqs: Vec<(u64, Hash)> = waiting_heights
-			.into_iter()
-			.choose_multiple(&mut rng, need_request);
+		let duplicate_reqs: Vec<(u64, Hash)> =
+			waiting_heights.into_iter().sample(&mut rng, need_request);
 
 		for (height, hash) in duplicate_reqs {
 			// We don't want to send retry to the peer whom we already send the data

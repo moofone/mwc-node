@@ -458,15 +458,16 @@ mod tests {
 	use super::*;
 	use keychain::ChildNumber;
 	use keychain::ExtKeychain;
-	use mwc_crates::rand::{thread_rng, Rng};
+	use mwc_crates::rand::{rng, RngExt};
 
 	#[test]
 	fn legacy_builder() {
-		let rng = &mut thread_rng();
+		let rng = &mut rng();
 		let keychain = ExtKeychain::from_random_seed(false).unwrap();
 		let builder = LegacyProofBuilder::new(&keychain).unwrap();
-		let amount = rng.gen();
-		let id = ExtKeychain::derive_key_id(3, rng.gen(), rng.gen(), rng.gen(), 0).unwrap();
+		let amount = rng.random();
+		let id =
+			ExtKeychain::derive_key_id(3, rng.random(), rng.random(), rng.random(), 0).unwrap();
 		let switch = SwitchCommitmentType::Regular;
 		let commit = keychain.commit(amount, &id, switch).unwrap();
 		let proof = create(&keychain, &builder, amount, &id, switch, commit, None).unwrap();
@@ -481,11 +482,12 @@ mod tests {
 
 	#[test]
 	fn builder() {
-		let rng = &mut thread_rng();
+		let rng = &mut rng();
 		let keychain = ExtKeychain::from_random_seed(false).unwrap();
 		let builder = ProofBuilder::new(&keychain).unwrap();
-		let amount = rng.gen();
-		let id = ExtKeychain::derive_key_id(3, rng.gen(), rng.gen(), rng.gen(), 0).unwrap();
+		let amount = rng.random();
+		let id =
+			ExtKeychain::derive_key_id(3, rng.random(), rng.random(), rng.random(), 0).unwrap();
 		// With switch commitment
 		let commit_a = {
 			let switch = SwitchCommitmentType::Regular;
@@ -521,7 +523,7 @@ mod tests {
 	#[test]
 	fn view_key() {
 		// TODO
-		/*let rng = &mut thread_rng();
+		/*let rng = &mut rng();
 		let keychain = ExtKeychain::from_random_seed(false).unwrap();
 
 		let builder = ProofBuilder::new(&keychain);
@@ -529,8 +531,8 @@ mod tests {
 		let view_key = ViewKey::create(&keychain, keychain.master.clone(), &mut hasher, false).unwrap();
 		assert_eq!(builder.rewind_hash, view_key.rewind_hash);
 
-		let amount = rng.gen();
-		//let id = ExtKeychain::derive_key_id(3, rng.gen::<u16>() as u32, rng.gen::<u16>() as u32, rng.gen::<u16>() as u32, 0);
+		let amount = rng.random();
+		//let id = ExtKeychain::derive_key_id(3, rng.random::<u16>() as u32, rng.random::<u16>() as u32, rng.random::<u16>() as u32, 0);
 		let id = ExtKeychain::derive_key_id(0, 0, 0, 0, 0);
 		let switch = SwitchCommitmentType::Regular;
 		println!("commit_0 = {:?}", keychain.commit(amount, &id, SwitchCommitmentType::None).unwrap().0.to_vec());
@@ -552,7 +554,7 @@ mod tests {
 
 	#[test]
 	fn view_key_no_switch() {
-		let rng = &mut thread_rng();
+		let rng = &mut rng();
 		let keychain = ExtKeychain::from_random_seed(false).unwrap();
 
 		let builder = ProofBuilder::new(&keychain).unwrap();
@@ -561,12 +563,12 @@ mod tests {
 			ViewKey::create(&keychain, keychain.master.clone(), &mut hasher, false).unwrap();
 		assert_eq!(builder.rewind_hash, view_key.rewind_hash);
 
-		let amount = rng.gen();
+		let amount = rng.random();
 		let id = ExtKeychain::derive_key_id(
 			3,
-			rng.gen::<u16>() as u32,
-			rng.gen::<u16>() as u32,
-			rng.gen::<u16>() as u32,
+			rng.random::<u16>() as u32,
+			rng.random::<u16>() as u32,
+			rng.random::<u16>() as u32,
 			0,
 		)
 		.unwrap();
@@ -589,7 +591,7 @@ mod tests {
 
 	#[test]
 	fn view_key_hardened() {
-		let rng = &mut thread_rng();
+		let rng = &mut rng();
 		let keychain = ExtKeychain::from_random_seed(false).unwrap();
 
 		let builder = ProofBuilder::new(&keychain).unwrap();
@@ -598,12 +600,12 @@ mod tests {
 			ViewKey::create(&keychain, keychain.master.clone(), &mut hasher, false).unwrap();
 		assert_eq!(builder.rewind_hash, view_key.rewind_hash);
 
-		let amount = rng.gen();
+		let amount = rng.random();
 		let id = ExtKeychain::derive_key_id(
 			3,
-			rng.gen::<u16>() as u32,
+			rng.random::<u16>() as u32,
 			u32::max_value() - 2,
-			rng.gen::<u16>() as u32,
+			rng.random::<u16>() as u32,
 			0,
 		)
 		.unwrap();
@@ -622,7 +624,7 @@ mod tests {
 
 	#[test]
 	fn view_key_child() {
-		let rng = &mut thread_rng();
+		let rng = &mut rng();
 		let keychain = ExtKeychain::from_random_seed(false).unwrap();
 
 		let builder = ProofBuilder::new(&keychain).unwrap();
@@ -642,12 +644,12 @@ mod tests {
 				.unwrap();
 			assert_eq!(child_view_key.depth, 1);
 
-			let amount = rng.gen();
+			let amount = rng.random();
 			let id = ExtKeychain::derive_key_id(
 				3,
 				10,
-				rng.gen::<u16>() as u32,
-				rng.gen::<u16>() as u32,
+				rng.random::<u16>() as u32,
+				rng.random::<u16>() as u32,
 				0,
 			)
 			.unwrap();
@@ -679,12 +681,12 @@ mod tests {
 				.unwrap();
 			assert_eq!(child_view_key.depth, 1);
 
-			let amount = rng.gen();
+			let amount = rng.random();
 			let id = ExtKeychain::derive_key_id(
 				3,
 				10,
-				rng.gen::<u16>() as u32,
-				rng.gen::<u16>() as u32,
+				rng.random::<u16>() as u32,
+				rng.random::<u16>() as u32,
 				0,
 			)
 			.unwrap();

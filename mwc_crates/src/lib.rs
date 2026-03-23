@@ -1,5 +1,7 @@
 //! Shared third-party dependency facade for the mwc codebase.
 
+// All used crates must be exported. It is the only purpose of mwc_crates.
+
 pub use anyhow;
 pub use arti_client;
 pub use async_std;
@@ -26,12 +28,9 @@ pub use crossbeam_utils;
 pub use ctrlc;
 pub use cursive;
 pub use cursive_table_view;
-pub use curve25519_dalek;
-pub use data_encoding;
 pub use digest;
 pub use dirs;
 pub use easy_jsonrpc_mwc;
-pub use ed25519_dalek;
 pub use enum_primitive;
 pub use env_logger;
 pub use filetime;
@@ -40,12 +39,11 @@ pub use futures;
 pub use hex;
 pub use hmac;
 pub use http;
+pub use http_body_util;
 pub use humansize;
 pub use hyper;
-#[cfg(not(target_os = "android"))]
 pub use hyper_rustls;
-#[cfg(target_os = "android")]
-pub use hyper_rustls;
+pub use hyper_util;
 pub use lazy_static;
 pub use libc;
 pub use linefeed;
@@ -66,7 +64,7 @@ pub use regex;
 pub use remove_dir_all;
 pub use reqwest;
 pub use ring;
-pub use ripemd160;
+pub use ripemd;
 pub use rpassword;
 pub use rustls;
 pub use rustls_native_certs;
@@ -79,15 +77,14 @@ pub use serde;
 pub use serde_json;
 pub use serial_test;
 pub use sha2;
-pub use sha3;
 pub use shlex;
 pub use signature;
 pub use siphasher;
 pub use smaz;
+pub use subtle;
 pub use sysinfo;
 pub use tempfile;
 pub use term;
-pub use thiserror;
 pub use tokio;
 pub use tokio_rustls;
 pub use tokio_socks;
@@ -108,6 +105,8 @@ pub use ureq;
 pub use url;
 pub use uuid;
 pub use walkdir;
-pub use x25519_dalek;
 pub use zeroize;
 pub use zip;
+
+pub use ed25519_dalek;
+pub use x25519_dalek;

@@ -26,7 +26,7 @@ use mwc_crates::chrono::prelude::{DateTime, Utc};
 use mwc_crates::chrono::Duration;
 use mwc_crates::log::error;
 use mwc_crates::rand;
-use mwc_crates::rand::seq::SliceRandom;
+use mwc_crates::rand::seq::IndexedRandom;
 use mwc_p2p::{self, Capabilities, Peer};
 use mwc_p2p::{PeerAddr, ReasonForBan};
 use std::cmp;
@@ -435,7 +435,7 @@ impl HeadersHashSync {
 												format!("No peers to request segment. Headers_hash_peers:{}  Waiting segments responses: {}", headers_hash_peers.len(), self.requested_segments.len()) ));
 			}
 
-			let mut rng = rand::thread_rng();
+			let mut rng = rand::rng();
 
 			for seg in segments {
 				debug_assert!(!self

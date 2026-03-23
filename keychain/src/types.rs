@@ -18,9 +18,8 @@
 //! BlindingFactor is a useful wrapper around a private key to help with
 //! commitment generation.
 
-use mwc_crates::rand::thread_rng;
+use mwc_crates::rand::rng;
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
 use std::cmp::min;
 use std::convert::TryFrom;
 use std::fmt;
@@ -60,12 +59,9 @@ pub enum Error {
 }
 
 // we have to use e.description  because of the bug at rust-secp256k1-zkp
-#[allow(deprecated)]
-
 impl From<secp::Error> for Error {
 	fn from(e: secp::Error) -> Error {
-		// secp::Error to_string is broken, in past builds.
-		Error::Secp(format!("{}", std::error::Error::description(&e)))
+		Error::Secp(format!("{}", e))
 	}
 }
 
@@ -182,14 +178,13 @@ impl Identifier {
 	}
 
 	// we have to use e.description  because of the bug at rust-secp256k1-zkp
-	#[allow(deprecated)]
 
 	/// Return the identifier of the secret key
 	/// which is the blake2b (10 byte) digest of the PublicKey
 	/// corresponding to the secret key provided.
 	pub fn from_secret_key(secp: &Secp256k1, key: &SecretKey) -> Result<Identifier, Error> {
-		let key_id = PublicKey::from_secret_key(secp, key)
-			.map_err(|e| Error::Secp(format!("{}", std::error::Error::description(&e))))?;
+		let key_id =
+			PublicKey::from_secret_key(secp, key).map_err(|e| Error::Secp(format!("{}", e)))?;
 		Ok(Identifier::from_pubkey(secp, &key_id))
 	}
 
@@ -273,7 +268,7 @@ impl BlindingFactor {
 	}
 
 	pub fn rand(secp: &Secp256k1) -> BlindingFactor {
-		BlindingFactor::from_secret_key(SecretKey::new(secp, &mut thread_rng()))
+		BlindingFactor::from_secret_key(SecretKey::new(secp, &mut rng()))
 	}
 
 	pub fn from_hex(hex: &str) -> Result<BlindingFactor, Error> {
@@ -286,17 +281,13 @@ impl BlindingFactor {
 		Ok(BlindingFactor::from_slice(&bytes))
 	}
 
-	// we have to use e.description  because of the bug at rust-secp256k1-zkp
-	#[allow(deprecated)]
-
 	// Handle "zero" blinding_factor correctly, by returning the "zero" key.
 	// We need this for some of the tests.
 	pub fn secret_key(&self, secp: &Secp256k1) -> Result<SecretKey, Error> {
 		if self.is_zero() {
 			Ok(ZERO_KEY)
 		} else {
-			SecretKey::from_slice(secp, &self.0)
-				.map_err(|e| Error::Secp(format!("{}", std::error::Error::description(&e))))
+			SecretKey::from_slice(secp, &self.0).map_err(|e| Error::Secp(format!("{}", e)))
 		}
 	}
 
@@ -574,7 +565,7 @@ impl From<SwitchCommitmentType> for u8 {
 #[cfg(test)]
 mod test {
 	use crate::types::{BlindingFactor, ExtKeychainPath, Identifier};
-	use mwc_crates::rand::thread_rng;
+	use mwc_crates::rand::rng;
 	use mwc_crates::secp::constants::SECRET_KEY_SIZE;
 	use mwc_crates::secp::key::{SecretKey, ZERO_KEY};
 	use mwc_crates::secp::Secp256k1;
@@ -612,7 +603,7 @@ mod test {
 	#[test]
 	fn split_blinding_factor() {
 		let secp = Secp256k1::new();
-		let skey_in = SecretKey::new(&secp, &mut thread_rng());
+		let skey_in = SecretKey::new(&secp, &mut rng());
 		let blind = BlindingFactor::from_secret_key(skey_in.clone());
 		let blind_1 = BlindingFactor::rand(&secp);
 		let blind_2 = blind.split(&blind_1, &secp).unwrap();
@@ -628,7 +619,7 @@ mod test {
 	#[test]
 	fn zero_key_addition() {
 		let secp = Secp256k1::new();
-		let skey_in = SecretKey::new(&secp, &mut thread_rng());
+		let skey_in = SecretKey::new(&secp, &mut rng());
 		let skey_zero = ZERO_KEY;
 
 		let mut skey_out = skey_in.clone();

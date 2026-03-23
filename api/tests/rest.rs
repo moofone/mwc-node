@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::hyper::{Request, StatusCode};
 use mwc_crates::serde_json;
 
 use mwc_api::client::HttpClient;
@@ -31,7 +32,7 @@ struct IndexHandler {
 impl IndexHandler {}
 
 impl Handler for IndexHandler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		json_response_pretty(&self.list)
 	}
 }
@@ -55,7 +56,7 @@ impl CounterMiddleware {
 impl Handler for CounterMiddleware {
 	fn call(
 		&self,
-		req: Request<Body>,
+		req: Request<Bytes>,
 		mut handlers: Box<dyn Iterator<Item = HandlerObj>>,
 	) -> ResponseFuture {
 		self.counter.fetch_add(1, Ordering::SeqCst);

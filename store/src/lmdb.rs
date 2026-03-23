@@ -16,7 +16,6 @@
 //! Storage of core types using LMDB.
 
 use mwc_crates::lmdb_zero;
-use mwc_crates::thiserror;
 use std::any::type_name;
 use std::fs;
 use std::sync::Arc;

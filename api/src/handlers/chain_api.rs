@@ -19,7 +19,8 @@ use crate::router::{Handler, ResponseFuture};
 use crate::types::*;
 use crate::web::*;
 use mwc_core::core::hash::{Hash, Hashed};
-use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::hyper::{Request, StatusCode};
 use mwc_crates::log::{debug, error, warn};
 use mwc_crates::secp::pedersen::Commitment;
 use std::sync::Weak;
@@ -40,7 +41,7 @@ impl ChainHandler {
 }
 
 impl Handler for ChainHandler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		result_to_response(self.get_tip())
 	}
 }
@@ -63,7 +64,7 @@ impl ChainValidationHandler {
 }
 
 impl Handler for ChainValidationHandler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		match w_fut!(&self.chain).validate(true) {
 			Ok(_) => response(StatusCode::OK, "{}"),
 			Err(e) => response(
@@ -90,7 +91,7 @@ impl ChainCompactHandler {
 }
 
 impl Handler for ChainCompactHandler {
-	fn post(&self, _req: Request<Body>) -> ResponseFuture {
+	fn post(&self, _req: Request<Bytes>) -> ResponseFuture {
 		match w_fut!(&self.chain).compact() {
 			Ok(_) => response(StatusCode::OK, "{}"),
 			Err(e) => response(
@@ -207,7 +208,7 @@ impl OutputHandler {
 		Ok(out)
 	}
 
-	fn outputs_by_ids(&self, req: &Request<Body>) -> Result<Vec<Output>, Error> {
+	fn outputs_by_ids(&self, req: &Request<Bytes>) -> Result<Vec<Output>, Error> {
 		let mut commitments: Vec<String> = vec![];
 
 		let query = must_get_query!(req);
@@ -324,7 +325,7 @@ impl OutputHandler {
 	}
 
 	// returns outputs for a specified range of blocks
-	fn outputs_block_batch(&self, req: &Request<Body>) -> Result<Vec<BlockOutputs>, Error> {
+	fn outputs_block_batch(&self, req: &Request<Bytes>) -> Result<Vec<BlockOutputs>, Error> {
 		let mut commitments: Vec<Commitment> = vec![];
 
 		let query = must_get_query!(req);
@@ -394,7 +395,7 @@ impl OutputHandler {
 }
 
 impl Handler for OutputHandler {
-	fn get(&self, req: Request<Body>) -> ResponseFuture {
+	fn get(&self, req: Request<Bytes>) -> ResponseFuture {
 		match right_path_element!(req) {
 			"byids" => result_to_response(self.outputs_by_ids(&req)),
 			"byheight" => result_to_response(self.outputs_block_batch(&req)),
@@ -411,7 +412,7 @@ pub struct KernelHandler {
 }
 
 impl KernelHandler {
-	fn get_kernel(&self, req: Request<Body>) -> Result<Option<LocatedTxKernel>, Error> {
+	fn get_kernel(&self, req: Request<Bytes>) -> Result<Option<LocatedTxKernel>, Error> {
 		let excess_s = req
 			.uri()
 			.path()
@@ -516,7 +517,7 @@ impl KernelHandler {
 }
 
 impl Handler for KernelHandler {
-	fn get(&self, req: Request<Body>) -> ResponseFuture {
+	fn get(&self, req: Request<Bytes>) -> ResponseFuture {
 		result_to_response(self.get_kernel(req))
 	}
 }

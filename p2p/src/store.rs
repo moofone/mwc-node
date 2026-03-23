@@ -17,7 +17,7 @@
 
 use mwc_crates::chrono::Utc;
 use mwc_crates::num::FromPrimitive;
-use mwc_crates::rand::{self, thread_rng, Rng};
+use mwc_crates::rand::{self, rng, RngExt};
 use mwc_crates::serde::{self, Deserialize, Serialize};
 use std::ffi::CString;
 
@@ -204,10 +204,10 @@ impl PeerStore {
 		if peers_num > 1 {
 			peers.sort_by_key(|p| -p.last_connected);
 			// Then shuffle every second of them
-			let mut rng = thread_rng();
+			let mut rng = rng();
 			for i1 in (1..peers_num).step_by(2) {
 				if i1 + 2 < peers_num {
-					let i2 = rng.gen_range(i1 + 1, peers_num);
+					let i2 = rng.random_range(i1 + 1..peers_num);
 					peers.swap(i1, i2);
 				}
 			}
@@ -298,7 +298,7 @@ impl PeerStore {
 		for x in self.peers_iter()? {
 			if predicate(&x) {
 				candidates += 1;
-				if rand::thread_rng().gen_range(0, delete_peer_chances) == 0 {
+				if rand::rng().random_range(0..delete_peer_chances) == 0 {
 					to_remove.push(x)
 				}
 			}

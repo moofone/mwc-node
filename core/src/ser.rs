@@ -35,7 +35,6 @@ use mwc_crates::secp::pedersen::{Commitment, RangeProof};
 use mwc_crates::secp::Signature;
 use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
 use std::fmt::{self, Debug};
 use std::io::{self, Read, Write};
 use std::{cmp, marker, string};

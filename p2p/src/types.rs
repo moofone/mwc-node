@@ -16,7 +16,6 @@
 use crate::types::PeerAddr::Ip;
 use crate::types::PeerAddr::Onion;
 use mwc_crates::bitflags::bitflags;
-use mwc_crates::thiserror;
 use std::convert::From;
 use std::ffi::CString;
 use std::fmt;
@@ -619,7 +618,7 @@ impl Default for Seeding {
 
 bitflags! {
 	/// Options for what type of interaction a peer supports
-	#[derive(Serialize, Deserialize)]
+	#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 	#[serde(crate = "serde")]
 	pub struct Capabilities: u32 {
 		/// We don't know (yet) what the peer can do.

@@ -13,3 +13,4 @@ edition = "2018"
 mwc_crates = { path = "../mwc_crates", version = "6.0.1" }
 keychain = { package = "mwc_keychain", path = "../keychain", version = "6.0.1" }
 util = { package = "mwc_util", path = "../util", version = "6.0.1" }
+thiserror.workspace = true

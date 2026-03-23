@@ -25,7 +25,9 @@ use mwc_core::pow::Difficulty;
 use mwc_crates::chrono::prelude::{DateTime, Utc};
 use mwc_crates::chrono::Duration;
 use mwc_crates::log::{debug, error, info, trace, warn};
-use mwc_crates::rand::prelude::*;
+use mwc_crates::rand::prelude::IndexedRandom;
+use mwc_crates::rand::prelude::IteratorRandom;
+use mwc_crates::rand::rng;
 use mwc_crates::sysinfo::{CpuRefreshKind, RefreshKind, System};
 use mwc_p2p;
 #[cfg(feature = "libp2p")]
@@ -401,7 +403,7 @@ fn monitor_peers(
 			for peer in defuncts
 				.into_iter()
 				.filter(|p| p.last_connected > 0)
-				.choose_multiple(&mut thread_rng(), q_expected_size - listen_q_addrs.len())
+				.sample(&mut rng(), q_expected_size - listen_q_addrs.len())
 			{
 				listen_q_addrs.push_back(peer.addr.clone());
 			}
@@ -462,7 +464,7 @@ fn connect_to_seeds_and_peers(
 				.map(|p| p.addr.clone())
 				.collect::<Vec<_>>();
 
-			if let Some(seed_addr) = seed_list.choose(&mut thread_rng()) {
+			if let Some(seed_addr) = seed_list.choose(&mut rng()) {
 				peer_addrs.push(seed_addr.clone());
 			}
 			peer_addrs
@@ -511,7 +513,7 @@ fn listen_for_addrs(
 	});
 
 	if listen_q_addrs.is_empty() {
-		if let Some(seed_adr) = seed_list.choose(&mut thread_rng()) {
+		if let Some(seed_adr) = seed_list.choose(&mut rng()) {
 			match connecting_history.get(seed_adr) {
 				Some(time) => {
 					let seed_time_limit = now - Duration::seconds(SEED_RECONNECT_INTERVAL);

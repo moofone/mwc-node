@@ -12,8 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-use mwc_crates::thiserror;
-
 /// Error type wrapping underlying module errors.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

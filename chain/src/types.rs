@@ -28,7 +28,8 @@ use mwc_crates::log::{debug, info};
 use std::sync::{RwLock, RwLockWriteGuard};
 
 bitflags! {
-/// Options for block validation
+	/// Options for block validation
+	#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 	pub struct Options: u32 {
 		/// No flags
 		const NONE = 0b0000_0000;

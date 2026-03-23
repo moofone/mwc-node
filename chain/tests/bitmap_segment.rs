@@ -18,25 +18,25 @@ use mwc_core::ser::{
 	BinReader, BinWriter, DeserializationMode, ProtocolVersion, Readable, Writeable,
 };
 use mwc_crates::croaring::Bitmap;
-use mwc_crates::rand::thread_rng;
-use mwc_crates::rand::Rng;
+use mwc_crates::rand::rng;
+use mwc_crates::rand::RngExt;
 use std::io::Cursor;
 
 fn test_roundtrip(entries: usize) {
-	let mut rng = thread_rng();
+	let mut rng = rng();
 
 	let identifier = SegmentIdentifier {
 		height: 12,
-		idx: rng.gen_range(8, 16),
+		idx: rng.random_range(8..16),
 	};
-	let block = rng.gen_range(2, 64);
+	let block = rng.random_range(2..64);
 
 	let mut bitmap = Bitmap::new();
 	let block_size = 1 << 16;
 	let offset = (1 << identifier.height) * 1024 * identifier.idx + block_size * block;
 	let mut count = 0;
 	while count < entries {
-		let idx = (offset + rng.gen_range(0, block_size)) as u32;
+		let idx = (offset + rng.random_range(0..block_size)) as u32;
 		if !bitmap.contains(idx) {
 			count += 1;
 			bitmap.add(idx);
@@ -44,8 +44,8 @@ fn test_roundtrip(entries: usize) {
 	}
 
 	// Add a bunch of segments after the one we are interested in
-	let size =
-		bitmap.maximum().unwrap() as u64 + (1 << identifier.height) * 1024 * rng.gen_range(0, 64);
+	let size = bitmap.maximum().unwrap() as u64
+		+ (1 << identifier.height) * 1024 * rng.random_range(0..64);
 
 	// Construct the accumulator
 	let mut accumulator = BitmapAccumulator::new();
@@ -83,16 +83,16 @@ fn test_roundtrip(entries: usize) {
 #[test]
 fn segment_ser_roundtrip() {
 	let threshold = 4096;
-	test_roundtrip(thread_rng().gen_range(threshold, 4 * threshold));
+	test_roundtrip(rng().random_range(threshold..4 * threshold));
 }
 
 #[test]
 fn sparse_segment_ser_roundtrip() {
-	test_roundtrip(thread_rng().gen_range(1024, 4096));
+	test_roundtrip(rng().random_range(1024..4096));
 }
 
 #[test]
 fn abundant_segment_ser_roundtrip() {
 	let max = 1 << 16;
-	test_roundtrip(thread_rng().gen_range(max - 4096, max - 1024));
+	test_roundtrip(rng().random_range(max - 4096..max - 1024));
 }

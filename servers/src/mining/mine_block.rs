@@ -25,7 +25,7 @@ use mwc_core::libtx::ProofBuilder;
 use mwc_core::{consensus, core, global};
 use mwc_crates::chrono::prelude::{DateTime, Utc};
 use mwc_crates::log::{debug, error, trace, warn};
-use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::rand::{rng, RngExt};
 use mwc_crates::secp::Secp256k1;
 use mwc_crates::serde::{self, Deserialize, Serialize};
 use mwc_crates::serde_json;
@@ -218,7 +218,7 @@ fn build_block(
 		chain.secp(),
 	)?;
 
-	b.header.pow.nonce = thread_rng().gen();
+	b.header.pow.nonce = rng().random();
 	b.header.pow.secondary_scaling = difficulty.secondary_scaling;
 	let ts = DateTime::from_timestamp(now_sec, 0)
 		.ok_or(Error::General("Utc::now into timestamp".into()))?;

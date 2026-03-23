@@ -16,8 +16,8 @@
 //! Configuration file management
 
 use mwc_crates::dirs;
-use mwc_crates::rand::distributions::{Alphanumeric, Distribution};
-use mwc_crates::rand::thread_rng;
+use mwc_crates::rand::distr::{Alphanumeric, SampleString};
+use mwc_crates::rand::rng;
 use mwc_crates::toml;
 use std::env;
 use std::fs::{self, File};
@@ -76,10 +76,7 @@ fn check_config_current_dir(path: &str) -> Option<PathBuf> {
 /// Create file with api secret
 pub fn init_api_secret(api_secret_path: &PathBuf) -> Result<(), ConfigError> {
 	let mut api_secret_file = File::create(api_secret_path)?;
-	let api_secret: String = Alphanumeric
-		.sample_iter(&mut thread_rng())
-		.take(20)
-		.collect();
+	let api_secret: String = Alphanumeric.sample_string(&mut rng(), 20);
 	api_secret_file.write_all(api_secret.as_bytes())?;
 	Ok(())
 }

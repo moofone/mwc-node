@@ -15,7 +15,7 @@
 use crate::ffi::LIB_CALLBACKS;
 use mwc_core::global;
 use mwc_crates::futures;
-use mwc_crates::hyper::body::to_bytes;
+use mwc_crates::http_body_util::BodyExt;
 use mwc_crates::libc;
 use mwc_crates::log::Level;
 use mwc_crates::serde::de::DeserializeOwned;
@@ -198,11 +198,11 @@ fn process_request(input: String) -> Result<Value, String> {
 			) {
 				Ok(response) => {
 					let body = response.into_body();
-					let body = futures::executor::block_on(to_bytes(body))
-						.map(|b| b.to_vec())
+					let body = futures::executor::block_on(async { body.collect().await })
+						.map(|b| b.to_bytes())
 						.map_err(|e| format!("Broken body data, {}", e))?;
-					let body =
-						String::from_utf8(body).map_err(|e| format!("Broken body data, {}", e))?;
+					let body = String::from_utf8(body.to_vec())
+						.map_err(|e| format!("Broken body data, {}", e))?;
 
 					json!({
 						"response" : body,

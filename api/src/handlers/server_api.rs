@@ -19,7 +19,8 @@ use crate::router::{Handler, ResponseFuture};
 use crate::types::*;
 use crate::web::*;
 use mwc_chain::{Chain, SyncState, SyncStatus};
-use mwc_crates::hyper::{Body, Request};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::hyper::Request;
 use mwc_crates::serde_json;
 use mwc_crates::serde_json::json;
 use std::convert::TryInto;
@@ -34,7 +35,7 @@ pub struct IndexHandler {
 impl IndexHandler {}
 
 impl Handler for IndexHandler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		json_response_pretty(&self.list)
 	}
 }
@@ -69,7 +70,7 @@ impl StatusHandler {
 }
 
 impl Handler for StatusHandler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		result_to_response(self.get_status())
 	}
 }

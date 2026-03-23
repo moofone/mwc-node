@@ -21,7 +21,6 @@ use mwc_core::core::{block, committed, transaction};
 use mwc_core::ser;
 use mwc_crates::secp;
 use mwc_crates::secp::pedersen::Commitment;
-use mwc_crates::thiserror;
 use std::io;
 
 /// Chain error definitions
@@ -74,12 +73,8 @@ pub enum Error {
 		source: mwc_keychain::Error,
 	},
 	/// Error from underlying secp lib
-	#[error("Secp Lib Error, {source:?}")]
-	Secp {
-		#[from]
-		/// Conversion
-		source: secp::Error,
-	},
+	#[error("Secp Lib Error, {0}")]
+	Secp(secp::Error),
 	/// One of the inputs in the block has already been spent
 	#[error("Already Spent: {0:?}")]
 	AlreadySpent(Commitment),
@@ -241,6 +236,12 @@ impl Error {
 			| Error::Other(_) => false,
 			_ => true,
 		}
+	}
+}
+
+impl From<secp::Error> for Error {
+	fn from(err: secp::Error) -> Self {
+		Error::Secp(err)
 	}
 }
 

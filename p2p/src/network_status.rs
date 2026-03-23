@@ -17,7 +17,7 @@
 
 use mwc_crates::log::error;
 use mwc_crates::rand;
-use mwc_crates::rand::prelude::SliceRandom;
+use mwc_crates::rand::prelude::IndexedRandom;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -100,7 +100,7 @@ fn check_http_probe(host: &str) -> bool {
 pub fn get_random_http_probe_host(num: usize) -> Vec<String> {
 	let urls = probe_urls_http();
 	let mut res: Vec<String> = Vec::new();
-	for url in urls.choose_multiple(&mut rand::thread_rng(), num) {
+	for url in urls.sample(&mut rand::rng(), num) {
 		res.push(url.clone());
 	}
 	res

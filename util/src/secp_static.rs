@@ -31,7 +31,7 @@ lazy_static! {
 /// (Recommended to avoid side channel attacks
 pub fn static_secp_instance() -> Arc<Mutex<secp::Secp256k1>> {
 	let mut secp_inst = SECP256K1.lock().unwrap_or_else(|e| e.into_inner());
-	secp_inst.randomize(&mut mwc_crates::rand::thread_rng());
+	secp_inst.randomize(&mut mwc_crates::rand::rng());
 	SECP256K1.clone()
 }
 

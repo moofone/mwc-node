@@ -34,7 +34,6 @@ use mwc_crates::secp::pedersen::{Commitment, RangeProof};
 use mwc_crates::secp::{constants, Secp256k1};
 use mwc_crates::serde::de;
 use mwc_crates::serde::{self, Deserialize, Deserializer, Serialize, Serializer};
-use mwc_crates::thiserror;
 use std::cmp::Ordering;
 use std::cmp::{max, min};
 use std::convert::{TryFrom, TryInto};

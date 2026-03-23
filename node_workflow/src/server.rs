@@ -16,9 +16,10 @@
 
 use crate::Error;
 use mwc_api::Router;
+use mwc_crates::bytes::Bytes;
 use mwc_crates::futures;
 use mwc_crates::http;
-use mwc_crates::hyper;
+use mwc_crates::http_body_util::Full;
 use mwc_crates::hyper::service::Service;
 use mwc_crates::lazy_static::lazy_static;
 use mwc_crates::log::error;
@@ -204,7 +205,7 @@ pub fn process_call(
 	method: String,
 	uri: String,
 	body: String,
-) -> Result<http::Response<hyper::Body>, Error> {
+) -> Result<http::Response<Full<Bytes>>, Error> {
 	match CALL_ROUTER_CONTEXT
 		.write()
 		.unwrap_or_else(|e| e.into_inner())
@@ -218,16 +219,11 @@ pub fn process_call(
 				Error::ServerError(format!("HTTP request get invalid Uri {}, {}", uri, e))
 			})?;
 
-			let builder = http::Request::builder()
+			let request = http::Request::builder()
 				.method(method)
 				.uri(uri)
-				.version(http::Version::HTTP_10);
-
-			// All headers are skipped, router should handle that
-			let body = hyper::Body::from(body);
-
-			let request = builder
-				.body(body)
+				.version(http::Version::HTTP_10)
+				.body(Bytes::from(body))
 				.map_err(|e| Error::ServerError(format!("Unable to build a request, {}", e)))?;
 
 			let res = router.call(request);

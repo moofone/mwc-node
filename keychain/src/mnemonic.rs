@@ -24,7 +24,6 @@ use mwc_crates::lazy_static::lazy_static;
 use mwc_crates::pbkdf2::pbkdf2;
 use mwc_crates::serde::{self, Deserialize, Serialize};
 use mwc_crates::sha2::{Sha256, Sha512};
-use mwc_crates::thiserror;
 
 lazy_static! {
 	/// List of bip39 words
@@ -93,7 +92,6 @@ pub fn to_entropy(mnemonic: &str) -> Result<Vec<u8>, Error> {
 	let mut hash = [0; 32];
 	let mut sha2sum = Sha256::default();
 	sha2sum.update(&entropy);
-	#[allow(deprecated)]
 	hash.copy_from_slice(sha2sum.finalize().as_slice());
 
 	let actual = (hash[0] >> (8 - checksum_bits)) & mask;
@@ -119,7 +117,6 @@ pub fn from_entropy(entropy: &[u8]) -> Result<String, Error> {
 	let mut hash = [0; 32];
 	let mut sha2sum = Sha256::default();
 	sha2sum.update(entropy);
-	#[allow(deprecated)]
 	hash.copy_from_slice(sha2sum.finalize().as_slice());
 
 	let checksum = (hash[0] >> 8 - checksum_bits) & mask;
@@ -159,7 +156,8 @@ where
 	let data = mnemonic.as_bytes();
 	let mut seed = [0; 64];
 
-	pbkdf2::<Hmac<Sha512>>(data, &salt[..], 2048, &mut seed);
+	pbkdf2::<Hmac<Sha512>>(data, &salt[..], 2048, &mut seed)
+		.map_err(|_| Error::InvalidLength(seed.len()))?;
 
 	Ok(seed)
 }
@@ -167,7 +165,7 @@ where
 #[cfg(test)]
 mod tests {
 	use super::{from_entropy, to_entropy, to_seed};
-	use mwc_crates::rand::{thread_rng, Rng};
+	use mwc_crates::rand::{rng, RngExt};
 	use mwc_util::{from_hex, ToHex};
 
 	struct Test<'a> {
@@ -322,15 +320,15 @@ mod tests {
 
 	#[test]
 	fn test_bip39_random() {
-		use mwc_crates::rand::seq::SliceRandom;
+		use mwc_crates::rand::prelude::IndexedRandom;
 		let sizes: [usize; 5] = [16, 20, 24, 28, 32];
 
-		let mut rng = thread_rng();
+		let mut rng = rng();
 		let size = *sizes.choose(&mut rng).unwrap();
 		let mut entropy: Vec<u8> = Vec::with_capacity(size);
 
 		for _ in 0..size {
-			let val: u8 = rng.gen();
+			let val: u8 = rng.random();
 			entropy.push(val);
 		}
 

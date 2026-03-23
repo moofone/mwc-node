@@ -18,7 +18,7 @@ name = "generate-headers"
 path = "src/generate_headers.rs"
 
 [dependencies]
-safer-ffi = { version = "0.1", features = ["std", "headers"] }
+safer-ffi.workspace = true
 mwc_crates = { path = "../mwc_crates", version = "6.0.1" }
 mwc_node_workflow = { path = "../node_workflow", version = "6.0.1" }
 mwc_core = { path = "../core", version = "6.0.1" }

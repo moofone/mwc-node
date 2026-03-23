@@ -26,8 +26,8 @@ use mwc_core::core::{OutputIdentifier, Segment, SegmentTypeIdentifier, TxKernel}
 use mwc_crates::chrono::prelude::{DateTime, Utc};
 use mwc_crates::log::{debug, error, info};
 use mwc_crates::rand;
+use mwc_crates::rand::prelude::IndexedRandom;
 use mwc_crates::rand::prelude::IteratorRandom;
-use mwc_crates::rand::seq::SliceRandom;
 use mwc_crates::secp::pedersen::RangeProof;
 use mwc_p2p::{self, Capabilities, Peer};
 use mwc_p2p::{Error, PeerAddr};
@@ -889,7 +889,7 @@ impl StateSync {
 			if need_request > 0 {
 				match desegmenter.next_desired_segments(need_request, &self.request_tracker) {
 					Ok((req_segments, retry_segments, waiting_segments)) => {
-						let mut rng = rand::thread_rng();
+						let mut rng = rand::rng();
 						let now = Utc::now();
 						let target_archive_hash = self
 							.target_archive_hash
@@ -924,7 +924,7 @@ impl StateSync {
 											.iter()
 											.filter(|p| p.info.addr != requested_peer)
 											.cloned()
-											.choose_multiple(&mut rng, 2);
+											.sample(&mut rng, 2);
 
 										if dup_peers.len() == 0 {
 											break;
@@ -1012,7 +1012,7 @@ impl StateSync {
 						if need_request > 0 {
 							// If nothing to do, there are some requests are available. We can use them for more duplicates
 							let duplicate_reqs: Vec<SegmentTypeIdentifier> = waiting_segments
-								.choose_multiple(&mut rng, need_request)
+								.sample(&mut rng, need_request)
 								.cloned()
 								.collect();
 

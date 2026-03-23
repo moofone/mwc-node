@@ -32,7 +32,6 @@
 //! hashing algorithms if desired
 
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
 use std::default::Default;
 use std::fmt;
 use std::io::Cursor;
@@ -44,11 +43,9 @@ use mwc_crates::secp;
 use mwc_crates::secp::key::{PublicKey, SecretKey};
 use mwc_crates::secp::{ContextFlag, Secp256k1};
 
-#[allow(deprecated)]
-use mwc_crates::digest::generic_array::GenericArray;
 use mwc_crates::digest::Digest;
-use mwc_crates::hmac::{Hmac, Mac, NewMac};
-use mwc_crates::ripemd160::Ripemd160;
+use mwc_crates::hmac::{Hmac, Mac};
+use mwc_crates::ripemd::Ripemd160;
 use mwc_crates::sha2::{Sha256, Sha512};
 use mwc_util::{
 	impl_array_newtype, impl_array_newtype_encodable, impl_array_newtype_show, impl_index_newtype,
@@ -106,8 +103,8 @@ impl BIP32MwcHasher {
 	pub fn new(is_floo: bool) -> BIP32MwcHasher {
 		BIP32MwcHasher {
 			is_floo: is_floo,
-			#[allow(deprecated)]
-			hmac_sha512: HmacSha512::new(GenericArray::from_slice(&[0u8; 128])),
+			hmac_sha512: HmacSha512::new_from_slice(&[0u8; 128])
+				.expect("HMAC can take key of any size"),
 		}
 	}
 }
@@ -147,7 +144,6 @@ impl BIP32Hasher for BIP32MwcHasher {
 		let mut sha2_res = [0; 32];
 		let mut sha2 = Sha256::new();
 		sha2.update(input);
-		#[allow(deprecated)]
 		sha2_res.copy_from_slice(sha2.finalize().as_slice());
 		sha2_res
 	}
@@ -155,7 +151,6 @@ impl BIP32Hasher for BIP32MwcHasher {
 		let mut ripemd_res = [0; 20];
 		let mut ripemd = Ripemd160::new();
 		ripemd.update(input);
-		#[allow(deprecated)]
 		ripemd_res.copy_from_slice(ripemd.finalize().as_slice());
 		ripemd_res
 	}
@@ -653,10 +648,9 @@ mod tests {
 
 	use super::*;
 
-	use mwc_crates::digest::generic_array::GenericArray;
 	use mwc_crates::digest::Digest;
 	use mwc_crates::hmac::{Hmac, Mac};
-	use mwc_crates::ripemd160::Ripemd160;
+	use mwc_crates::ripemd::Ripemd160;
 	use mwc_crates::sha2::{Sha256, Sha512};
 
 	/// Implementation of the above that uses the standard BIP32 Hash algorithms
@@ -668,7 +662,8 @@ mod tests {
 		/// New empty hasher
 		pub fn new() -> BIP32ReferenceHasher {
 			BIP32ReferenceHasher {
-				hmac_sha512: HmacSha512::new(GenericArray::from_slice(&[0u8; 128])),
+				hmac_sha512: HmacSha512::new_from_slice(&[0u8; 128])
+					.expect("HMAC can take key of any size"),
 			}
 		}
 	}

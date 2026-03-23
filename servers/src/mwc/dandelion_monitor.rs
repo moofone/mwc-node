@@ -20,7 +20,7 @@ use mwc_core::core::hash::Hashed;
 use mwc_core::core::transaction;
 use mwc_crates::chrono::prelude::Utc;
 use mwc_crates::log::{debug, error, info, warn};
-use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::rand::{rng, RngExt};
 use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_pool::{BlockChain, DandelionConfig, Pool, PoolEntry, PoolError, TxSource};
 use mwc_util::StopState;
@@ -163,7 +163,7 @@ fn process_expired_entries(
 	// Take a write lock on the txpool for the duration of this processing.
 	let mut tx_pool = tx_pool.write().unwrap_or_else(|e| e.into_inner());
 
-	let embargo_secs = dandelion_config.embargo_secs + thread_rng().gen_range(0, 31);
+	let embargo_secs = dandelion_config.embargo_secs + rng().random_range(0..31);
 	let expired_entries = select_txs_cutoff(&tx_pool.stempool, embargo_secs);
 
 	if expired_entries.is_empty() {

@@ -1187,7 +1187,7 @@ impl<I: Iterator<Item = Arc<Peer>>> PeersIter<I> {
 
 	/// Choose a random peer from the current (filtered) peers.
 	pub fn choose_random(self) -> Option<Arc<Peer>> {
-		let mut rng = rand::thread_rng();
+		let mut rng = rand::rng();
 		self.iter.choose(&mut rng)
 	}
 

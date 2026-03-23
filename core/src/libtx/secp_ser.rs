@@ -391,7 +391,7 @@ pub mod opt_string_or_u64 {
 mod test {
 	use super::*;
 	use crate::libtx::aggsig;
-	use mwc_crates::rand::{thread_rng, Rng};
+	use mwc_crates::rand::{rng, Rng};
 	use mwc_crates::secp::key::{PublicKey, SecretKey};
 	use mwc_crates::secp::{Message, Signature};
 	use mwc_crates::serde::{self, Deserialize, Serialize};
@@ -421,14 +421,14 @@ mod test {
 		pub fn random() -> SerTest {
 			let static_secp = static_secp_instance();
 			let secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
-			let sk = SecretKey::new(&secp, &mut thread_rng());
+			let sk = SecretKey::new(&secp, &mut rng());
 			let mut msg = [0u8; 32];
-			thread_rng().fill(&mut msg);
+			rng().fill_bytes(&mut msg);
 			let msg = Message::from_slice(&msg).unwrap();
 			let sig = aggsig::sign_single(&secp, &msg, &sk, None, None).unwrap();
 			let mut commit = [0u8; 33];
 			commit[0] = 0x09;
-			thread_rng().fill(&mut commit[1..]);
+			rng().fill_bytes(&mut commit[1..]);
 			let commit = Commitment::from_vec(commit.to_vec());
 			SerTest {
 				opt_skey: Some(sk.clone()),

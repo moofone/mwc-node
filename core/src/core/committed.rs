@@ -23,7 +23,6 @@ use mwc_crates::secp::key::SecretKey;
 use mwc_crates::secp::pedersen::Commitment;
 use mwc_crates::secp::Secp256k1;
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
 use std::cmp;
 use std::sync::Arc;
 use util::secp_static;

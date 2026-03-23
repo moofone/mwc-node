@@ -20,7 +20,7 @@ use std::cmp::Ordering;
 use mwc_servers::{PeerStats, ServerStats};
 
 use mwc_crates::chrono::prelude::*;
-use mwc_crates::humansize::{file_size_opts::CONVENTIONAL, FileSize};
+use mwc_crates::humansize::{format_size, WINDOWS};
 
 use mwc_crates::cursive::direction::Orientation;
 use mwc_crates::cursive::event::Key;
@@ -64,8 +64,7 @@ impl TableViewItem<PeerColumn> for PeerStats {
 	fn to_column(&self, column: PeerColumn) -> String {
 		// Converts optional size to human readable size
 		fn size_to_string(size: u64) -> String {
-			size.file_size(CONVENTIONAL)
-				.unwrap_or_else(|_| "-".to_string())
+			format_size(size, WINDOWS)
 		}
 
 		match column {

@@ -24,6 +24,7 @@
 
 mod ov3;
 use mwc_crates::base64;
+use mwc_crates::base64::Engine;
 pub use ov3::OnionV3Address;
 pub use ov3::OnionV3Error;
 
@@ -118,7 +119,7 @@ where
 
 /// Encode an utf8 string to a base64 string
 pub fn to_base64(s: &str) -> String {
-	base64::encode(s)
+	base64::engine::general_purpose::STANDARD.encode(s)
 }
 
 /// Global stopped/paused state shared across various subcomponents of Mwc.

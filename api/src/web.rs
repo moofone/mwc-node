@@ -14,24 +14,22 @@
 
 use crate::rest::*;
 use crate::router::ResponseFuture;
+use mwc_crates::bytes::Bytes;
 use mwc_crates::futures::future::ok;
-use mwc_crates::hyper::body;
-use mwc_crates::hyper::{Body, Request, Response, StatusCode};
+use mwc_crates::http_body_util::Full;
+use mwc_crates::hyper::{Request, Response, StatusCode};
 use mwc_crates::serde::{Deserialize, Serialize};
 use mwc_crates::serde_json;
 use mwc_crates::url::form_urlencoded;
 use std::collections::HashMap;
-use std::fmt::Debug;
 use std::io::Cursor;
 
 /// Parse request body
-pub async fn parse_body<T>(req: Request<Body>) -> Result<T, Error>
+pub async fn parse_body<T>(req: Request<Bytes>) -> Result<T, Error>
 where
 	for<'de> T: Deserialize<'de> + Send + 'static,
 {
-	let raw = body::to_bytes(req.into_body())
-		.await
-		.map_err(|e| Error::RequestError(format!("Failed to read request: {}", e)))?;
+	let raw = req.into_body();
 
 	let cursor = Cursor::new(raw);
 	serde_json::from_reader(cursor)
@@ -91,14 +89,14 @@ where
 }
 
 /// Text response as HTTP response
-pub fn just_response<T: Into<Body> + Debug>(status: StatusCode, text: T) -> Response<Body> {
-	let mut resp = Response::new(text.into());
+pub fn just_response<T: Into<Bytes>>(status: StatusCode, text: T) -> Response<Full<Bytes>> {
+	let mut resp = Response::new(Full::new(text.into()));
 	*resp.status_mut() = status;
 	resp
 }
 
 /// Text response as future
-pub fn response<T: Into<Body> + Debug>(status: StatusCode, text: T) -> ResponseFuture {
+pub fn response<T: Into<Bytes>>(status: StatusCode, text: T) -> ResponseFuture {
 	Box::pin(ok(just_response(status, text)))
 }
 
@@ -148,8 +146,8 @@ impl From<Option<&str>> for QueryParams {
 	}
 }
 
-impl From<Request<Body>> for QueryParams {
-	fn from(req: Request<Body>) -> Self {
+impl From<Request<Bytes>> for QueryParams {
+	fn from(req: Request<Bytes>) -> Self {
 		Self::from(req.uri().query())
 	}
 }

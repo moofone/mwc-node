@@ -19,7 +19,7 @@ use mwc_core::core::Block;
 use mwc_crates::chrono::{DateTime, Utc};
 use mwc_crates::log::{error, info};
 use mwc_crates::rand::prelude::*;
-use mwc_crates::rand::thread_rng;
+use mwc_crates::rand::rng;
 use mwc_p2p::{Peer, Peers};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -219,7 +219,7 @@ impl OrphansSync {
 			return false;
 		}
 
-		let peers = peers.choose_multiple(&mut thread_rng(), retry_counter as usize);
+		let peers = peers.sample(&mut rng(), retry_counter as usize);
 		let mut resuqest_was_sent = false;
 		for p in peers {
 			if p.send_block_request(block_hash.clone(), mwc_chain::Options::NONE)

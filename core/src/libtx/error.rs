@@ -17,7 +17,6 @@
 use crate::core::transaction;
 use mwc_crates::secp;
 use mwc_crates::serde::{self, Deserialize, Serialize};
-use mwc_crates::thiserror;
 
 /// Lib tx error definition
 #[derive(Clone, Debug, Eq, thiserror::Error, PartialEq, Serialize, Deserialize)]
@@ -25,12 +24,8 @@ use mwc_crates::thiserror;
 /// Libwallet error types
 pub enum Error {
 	/// SECP error
-	#[error("LibTx Secp Error, {source:?}")]
-	Secp {
-		/// SECP error
-		#[from]
-		source: secp::Error,
-	},
+	#[error("LibTx Secp Error, {0}")]
+	Secp(secp::Error),
 	/// Keychain error
 	#[error("LibTx Keychain Error, {source:?}")]
 	Keychain {
@@ -54,4 +49,10 @@ pub enum Error {
 	/// Other error
 	#[error("LibTx Other Error, {0}")]
 	Other(String),
+}
+
+impl From<secp::Error> for Error {
+	fn from(err: secp::Error) -> Self {
+		Error::Secp(err)
+	}
 }

@@ -26,8 +26,9 @@ use mwc_core::core::{
 };
 use mwc_core::{genesis, global, pow};
 use mwc_crates::log::debug;
+use mwc_crates::rand::prelude::IndexedRandom;
 use mwc_crates::rand::seq::SliceRandom;
-use mwc_crates::rand::{thread_rng, Rng};
+use mwc_crates::rand::{rng, RngExt};
 use mwc_crates::secp::pedersen::RangeProof;
 use mwc_util::StopState;
 use std::collections::{HashMap, HashSet};
@@ -189,7 +190,7 @@ impl DesegmenterRequestor {
 			return true;
 		}
 
-		let mut rng = thread_rng();
+		let mut rng = rng();
 		let target_segment = asks.choose(&mut rng).unwrap();
 
 		debug!("Applying segment: {:?}", target_segment);
@@ -223,7 +224,7 @@ impl DesegmenterRequestor {
 
 		debug!("Next hashes requested: {:?}", hashes);
 
-		let mut rng = thread_rng();
+		let mut rng = rng();
 		let target_hash = hashes.choose(&mut rng).unwrap().0;
 
 		debug!("Selected Hash: {:?}", target_hash);
@@ -287,7 +288,7 @@ impl DesegmenterRequestor {
 		let is_complete = desegmenter.is_complete();
 
 		debug!("Next segment IDS: {:?}", next_segment_ids);
-		let mut rng = thread_rng();
+		let mut rng = rng();
 		next_segment_ids.shuffle(&mut rng);
 
 		// For each segment, pick a desirable peer and send message
@@ -497,10 +498,10 @@ fn test_chain_validation() {
 	let mut headers_are_done = false;
 	let mut blocks_are_done = false;
 
-	let mut rng = thread_rng();
+	let mut rng = rng();
 
 	while !headers_are_done || !blocks_are_done {
-		if rng.gen_range(0, 100) == 5 {
+		if rng.random_range(0..100) == 5 {
 			// requesting more headers
 			let header_head = dst_chain.header_head().unwrap();
 

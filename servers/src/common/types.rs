@@ -14,15 +14,13 @@
 // limitations under the License.
 
 //! Server types
-use mwc_crates::rand;
 use mwc_crates::serde::{self, Deserialize, Serialize};
 use mwc_crates::serde_json;
-use mwc_crates::thiserror;
 use std::convert::From;
 use std::sync::Arc;
 
 use mwc_crates::chrono::prelude::Utc;
-use mwc_crates::rand::prelude::*;
+use mwc_crates::rand::{rng, RngExt};
 
 use mwc_core::global;
 use mwc_core::global::ChainTypes;
@@ -511,8 +509,8 @@ impl DandelionEpoch {
 
 		// If stem_probability == 90 then we stem 90% of the time.
 		let stem_probability = self.config.stem_probability;
-		let mut rng = rand::thread_rng();
-		self.is_stem = rng.gen_range(0, 100) < stem_probability;
+		let mut rng = rng();
+		self.is_stem = rng.random_range(0..100) < stem_probability;
 
 		let addr = self.relay_peer.clone().map(|p| p.info.addr.clone());
 		info!(

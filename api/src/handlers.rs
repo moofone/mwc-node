@@ -54,9 +54,11 @@ use crate::web::*;
 use mwc_chain::{Chain, SyncState};
 use mwc_core::global;
 use mwc_core::stratum;
+use mwc_crates::bytes::Bytes;
 use mwc_crates::easy_jsonrpc_mwc::{Handler, MaybeReply};
+use mwc_crates::http_body_util::Full;
 use mwc_crates::hyper;
-use mwc_crates::hyper::{Body, Request, Response, StatusCode};
+use mwc_crates::hyper::{Request, Response, StatusCode};
 use mwc_crates::log::{error, warn};
 use mwc_crates::serde::Serialize;
 use mwc_crates::serde_json;
@@ -238,7 +240,7 @@ impl OwnerAPIHandlerV2 {
 }
 
 impl crate::router::Handler for OwnerAPIHandlerV2 {
-	fn post(&self, req: Request<Body>) -> ResponseFuture {
+	fn post(&self, req: Request<Bytes>) -> ResponseFuture {
 		let api = Owner::new(
 			self.chain.clone(),
 			self.peers.clone(),
@@ -267,7 +269,7 @@ impl crate::router::Handler for OwnerAPIHandlerV2 {
 		})
 	}
 
-	fn options(&self, _req: Request<Body>) -> ResponseFuture {
+	fn options(&self, _req: Request<Bytes>) -> ResponseFuture {
 		Box::pin(async { Ok(create_ok_response("{}")) })
 	}
 }
@@ -312,7 +314,7 @@ where
 	B: BlockChain + 'static,
 	P: PoolAdapter + 'static,
 {
-	fn post(&self, req: Request<Body>) -> ResponseFuture {
+	fn post(&self, req: Request<Bytes>) -> ResponseFuture {
 		let api = Foreign::new(
 			self.peers.clone(),
 			self.chain.clone(),
@@ -343,7 +345,7 @@ where
 		})
 	}
 
-	fn options(&self, _req: Request<Body>) -> ResponseFuture {
+	fn options(&self, _req: Request<Bytes>) -> ResponseFuture {
 		Box::pin(async { Ok(create_ok_response("{}")) })
 	}
 }
@@ -361,7 +363,7 @@ impl StratumAPIHandlerV2 {
 }
 
 impl crate::router::Handler for StratumAPIHandlerV2 {
-	fn post(&self, req: Request<Body>) -> ResponseFuture {
+	fn post(&self, req: Request<Bytes>) -> ResponseFuture {
 		let api = Stratum::new(self.stratum_ip_pool.clone());
 
 		Box::pin(async move {
@@ -386,13 +388,13 @@ impl crate::router::Handler for StratumAPIHandlerV2 {
 		})
 	}
 
-	fn options(&self, _req: Request<Body>) -> ResponseFuture {
+	fn options(&self, _req: Request<Bytes>) -> ResponseFuture {
 		Box::pin(async { Ok(create_ok_response("{}")) })
 	}
 }
 
 // pretty-printed version of above
-fn json_response_pretty<T>(s: &T) -> Response<Body>
+fn json_response_pretty<T>(s: &T) -> Response<Full<Bytes>>
 where
 	T: Serialize,
 {
@@ -405,7 +407,7 @@ where
 	}
 }
 
-fn create_error_response(e: Error) -> Response<Body> {
+fn create_error_response(e: Error) -> Response<Full<Bytes>> {
 	match Response::builder()
 		.status(StatusCode::INTERNAL_SERVER_ERROR)
 		.header("access-control-allow-origin", "*")
@@ -413,14 +415,14 @@ fn create_error_response(e: Error) -> Response<Body> {
 			"access-control-allow-headers",
 			"Content-Type, Authorization",
 		)
-		.body(format!("{}", e).into())
+		.body(Full::new(Bytes::from(format!("{}", e))))
 	{
 		Ok(r) => r,
 		Err(e) => json_response_pretty(&format!("{}", e)),
 	}
 }
 
-fn create_ok_response(json: &str) -> Response<Body> {
+fn create_ok_response(json: &str) -> Response<Full<Bytes>> {
 	match Response::builder()
 		.status(StatusCode::OK)
 		.header("access-control-allow-origin", "*")
@@ -429,7 +431,7 @@ fn create_ok_response(json: &str) -> Response<Body> {
 			"Content-Type, Authorization",
 		)
 		.header(hyper::header::CONTENT_TYPE, "application/json")
-		.body(json.to_string().into())
+		.body(Full::new(Bytes::from(json.to_string())))
 	{
 		Ok(r) => r,
 		Err(e) => json_response_pretty(&format!("{}", e)),
@@ -440,7 +442,7 @@ fn create_ok_response(json: &str) -> Response<Body> {
 ///
 /// Whenever the status code is `StatusCode::OK` the text parameter should be
 /// valid JSON as the content type header will be set to `application/json'
-fn response<T: Into<Body>>(status: StatusCode, text: T) -> Response<Body> {
+fn response<T: Into<Bytes>>(status: StatusCode, text: T) -> Response<Full<Bytes>> {
 	let mut builder = Response::builder();
 
 	builder = builder
@@ -455,7 +457,7 @@ fn response<T: Into<Body>>(status: StatusCode, text: T) -> Response<Body> {
 		builder = builder.header(hyper::header::CONTENT_TYPE, "application/json");
 	}
 
-	match builder.body(text.into()) {
+	match builder.body(Full::new(text.into())) {
 		Ok(r) => r,
 		Err(e) => json_response_pretty(&format!("{}", e)),
 	}

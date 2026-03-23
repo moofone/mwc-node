@@ -70,13 +70,13 @@ pub fn create_secnonce(secp: &Secp256k1) -> Result<SecretKey, Error> {
 /// ```
 /// # extern crate mwc_core as core;
 /// use core::libtx::aggsig;
-/// use mwc_crates::rand::thread_rng;
+/// use mwc_crates::rand::rng;
 /// use mwc_crates::secp::key::{PublicKey, SecretKey};
 /// use mwc_crates::secp::{ContextFlag, Message, Secp256k1};
 ///
 /// let secp = Secp256k1::with_caps(ContextFlag::SignOnly);
 /// let secret_nonce = aggsig::create_secnonce(&secp).unwrap();
-/// let secret_key = SecretKey::new(&secp, &mut thread_rng());
+/// let secret_key = SecretKey::new(&secp, &mut rng());
 /// let pub_nonce_sum = PublicKey::from_secret_key(&secp, &secret_nonce).unwrap();
 /// // ... Add all other participating nonces
 /// let pub_key_sum = PublicKey::from_secret_key(&secp, &secret_key).unwrap();
@@ -139,13 +139,13 @@ pub fn calculate_partial_sig(
 /// ```
 /// # extern crate mwc_core as core;
 /// use core::libtx::aggsig;
-/// use mwc_crates::rand::thread_rng;
+/// use mwc_crates::rand::rng;
 /// use mwc_crates::secp::key::{PublicKey, SecretKey};
 /// use mwc_crates::secp::{ContextFlag, Message, Secp256k1};
 ///
 /// let secp = Secp256k1::with_caps(ContextFlag::Full);
 /// let secret_nonce = aggsig::create_secnonce(&secp).unwrap();
-/// let secret_key = SecretKey::new(&secp, &mut thread_rng());
+/// let secret_key = SecretKey::new(&secp, &mut rng());
 /// let pub_nonce_sum = PublicKey::from_secret_key(&secp, &secret_nonce).unwrap();
 /// // ... Add all other participating nonces
 /// let pub_key_sum = PublicKey::from_secret_key(&secp, &secret_key).unwrap();
@@ -357,13 +357,13 @@ pub fn verify_single_from_commit(
 /// ```
 /// # extern crate mwc_core as core;
 /// use core::libtx::aggsig;
-/// use mwc_crates::rand::thread_rng;
+/// use mwc_crates::rand::rng;
 /// use mwc_crates::secp::key::{PublicKey, SecretKey};
 /// use mwc_crates::secp::{ContextFlag, Message, Secp256k1};
 ///
 /// let secp = Secp256k1::with_caps(ContextFlag::Full);
 /// let secret_nonce = aggsig::create_secnonce(&secp).unwrap();
-/// let secret_key = SecretKey::new(&secp, &mut thread_rng());
+/// let secret_key = SecretKey::new(&secp, &mut rng());
 /// let pub_nonce_sum = PublicKey::from_secret_key(&secp, &secret_nonce).unwrap();
 /// // ... Add all other participating nonces
 /// let pub_key_sum = PublicKey::from_secret_key(&secp, &secret_key).unwrap();
@@ -541,18 +541,18 @@ pub fn verify_dual_key(
 #[cfg(test)]
 mod test {
 	use super::*;
-	use mwc_crates::rand::{thread_rng, Rng};
+	use mwc_crates::rand::{rng, Rng};
 
 	#[test]
 	fn batch_signature() {
 		let secp = Secp256k1::with_caps(secp::ContextFlag::Commit);
 
 		let mut msg_bytes = [0; 32];
-		thread_rng().fill(&mut msg_bytes);
+		rng().fill_bytes(&mut msg_bytes);
 		let msg = Message::from_slice(&msg_bytes).unwrap();
 
-		let sk1 = SecretKey::new(&secp, &mut thread_rng());
-		let sk2 = SecretKey::new(&secp, &mut thread_rng());
+		let sk1 = SecretKey::new(&secp, &mut rng());
+		let sk2 = SecretKey::new(&secp, &mut rng());
 		let batch_sig = sign_dual_key(&secp, &msg, &sk1, &sk2).unwrap();
 
 		let pk1 = PublicKey::from_secret_key(&secp, &sk1).unwrap();

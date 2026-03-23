@@ -17,7 +17,8 @@ use super::utils::w;
 use crate::rest::*;
 use crate::router::{Handler, ResponseFuture};
 use crate::web::*;
-use mwc_crates::hyper::{Body, Request, StatusCode};
+use mwc_crates::bytes::Bytes;
+use mwc_crates::hyper::{Request, StatusCode};
 use mwc_p2p::types::Direction;
 use mwc_p2p::types::PeerInfoDisplayLegacy;
 use mwc_p2p::types::{PeerAddr, PeerInfoDisplay, ReasonForBan};
@@ -31,7 +32,7 @@ pub struct PeersAllHandler {
 }
 
 impl Handler for PeersAllHandler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		let peers = &w_fut!(&self.peers).all_peer_data(Capabilities::UNKNOWN);
 		json_response_pretty(&peers)
 	}
@@ -85,7 +86,7 @@ impl PeersConnectedHandler {
 }
 
 impl Handler for PeersConnectedHandler {
-	fn get(&self, _req: Request<Body>) -> ResponseFuture {
+	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
 		let peers: Vec<PeerInfoDisplay> = w_fut!(&self.peers)
 			.iter()
 			.connected()
@@ -174,7 +175,7 @@ impl PeerHandler {
 }
 
 impl Handler for PeerHandler {
-	fn get(&self, req: Request<Body>) -> ResponseFuture {
+	fn get(&self, req: Request<Bytes>) -> ResponseFuture {
 		#![allow(irrefutable_let_patterns)]
 		let command = right_path_element!(req);
 
@@ -205,7 +206,7 @@ impl Handler for PeerHandler {
 		}
 	}
 
-	fn post(&self, req: Request<Body>) -> ResponseFuture {
+	fn post(&self, req: Request<Bytes>) -> ResponseFuture {
 		#![allow(irrefutable_let_patterns)]
 		let mut path_elems = req.uri().path().trim_end_matches('/').rsplit('/');
 		let command = match path_elems.next() {
