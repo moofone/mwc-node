@@ -21,8 +21,9 @@ use crate::web::*;
 use mwc_crates::bytes::Bytes;
 use mwc_crates::hyper::{Request, StatusCode};
 use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
+use mwc_util::secp_static;
 use std::sync::Weak;
-
 // Sum tree handler. Retrieve the roots:
 // GET /v1/txhashset/roots
 //
@@ -72,6 +73,7 @@ impl TxHashSetHandler {
 	// allows traversal of utxo set
 	fn outputs(
 		&self,
+		secp: &Secp256k1,
 		start_index: u64,
 		end_index: Option<u64>,
 		mut max: u64,
@@ -95,7 +97,7 @@ impl TxHashSetHandler {
 			outputs: outputs
 				.2
 				.iter()
-				.map(|x| OutputPrintable::from_output(x, &chain, None, true, true))
+				.map(|x| OutputPrintable::from_output(secp, x, &chain, None, true, true))
 				.collect::<Result<Vec<_>, _>>()
 				.map_err(|e| Error::Internal(format!("chain error: {}", e)))?,
 		};
@@ -130,7 +132,7 @@ impl TxHashSetHandler {
 	fn get_merkle_proof_for_output(&self, id: &str) -> Result<OutputPrintable, Error> {
 		let c = mwc_util::from_hex(id)
 			.map_err(|e| Error::Argument(format!("Not a valid commitment: {}, {}", id, e)))?;
-		let commit = Commitment::from_vec(c);
+		let commit = Commitment::from_vec(c)?;
 		let chain = w(&self.chain)?;
 		let output_pos = chain.get_output_pos(&commit).map_err(|e| {
 			Error::NotFound(format!(
@@ -147,7 +149,7 @@ impl TxHashSetHandler {
 			})?;
 		Ok(OutputPrintable {
 			output_type: OutputType::Coinbase,
-			commit: Commitment::from_vec(vec![]),
+			commit: secp_static::commit_to_zero_value(),
 			spent: false,
 			proof: None,
 			proof_hash: "".to_string(),
@@ -176,12 +178,22 @@ impl Handler for TxHashSetHandler {
 			h => Some(h),
 		};
 
+		let secp = match Secp256k1::with_caps(ContextFlag::VerifyOnly) {
+			Ok(s) => s,
+			Err(e) => {
+				return response(
+					StatusCode::INTERNAL_SERVER_ERROR,
+					format!("failed to create secp instance: {}", e),
+				)
+			}
+		};
+
 		match right_path_element!(req) {
 			"roots" => result_to_response(self.get_roots()),
 			"lastoutputs" => result_to_response(self.get_last_n_output(last_n)),
 			"lastrangeproofs" => result_to_response(self.get_last_n_rangeproof(last_n)),
 			"lastkernels" => result_to_response(self.get_last_n_kernel(last_n)),
-			"outputs" => result_to_response(self.outputs(start_index, end_index, max)),
+			"outputs" => result_to_response(self.outputs(&secp, start_index, end_index, max)),
 			"heightstopmmr" => result_to_response(
 				self.block_height_range_to_pmmr_indices(start_height, end_height),
 			),

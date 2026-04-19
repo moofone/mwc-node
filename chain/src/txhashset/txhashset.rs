@@ -38,7 +38,7 @@ use mwc_crates::crossbeam::thread::ScopedJoinHandle;
 use mwc_crates::log::{debug, error, info, trace, warn};
 use mwc_crates::num_cpus;
 use mwc_crates::secp::pedersen::{Commitment, RangeProof};
-use mwc_crates::secp::Secp256k1;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_store::pmmr::{clean_files_by_prefix, PMMRBackend};
 use mwc_util::{file, secp_static, zip, StopState};
 use std::cmp::Ordering;
@@ -1868,7 +1868,7 @@ impl<'a> Extension<'a> {
 		// These are expensive verification step (skipped for "fast validation").
 		if !fast_validation {
 			// Verify the rangeproof associated with each unspent output.
-			self.verify_rangeproofs(status.clone(), None, stop_state.clone(), secp)?;
+			self.verify_rangeproofs(status.clone(), None, stop_state.clone())?;
 			if let Some(ref s) = stop_state {
 				if s.is_stopped() {
 					return Err(Error::Stopped.into());
@@ -1876,7 +1876,7 @@ impl<'a> Extension<'a> {
 			}
 
 			// Verify all the kernel signatures.
-			self.verify_kernel_signatures(status, stop_state.clone(), secp)?;
+			self.verify_kernel_signatures(status, stop_state.clone())?;
 			if let Some(ref s) = stop_state {
 				if s.is_stopped() {
 					return Err(Error::Stopped.into());
@@ -1928,7 +1928,6 @@ impl<'a> Extension<'a> {
 		&self,
 		status: Option<Arc<SyncState>>,
 		stop_state: Option<Arc<StopState>>,
-		secp: &Secp256k1,
 	) -> Result<(), Error> {
 		let now = Instant::now();
 		const KERNEL_BATCH_SIZE: usize = 5_000;
@@ -1972,7 +1971,8 @@ impl<'a> Extension<'a> {
 					tx_kernels2process.append(&mut tx_kernels);
 					debug_assert!(tx_kernels.is_empty());
 					let handle = s.spawn(move |_| {
-						TxKernel::batch_sig_verify(&tx_kernels2process, secp)?;
+						let secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
+						TxKernel::batch_sig_verify(&tx_kernels2process, &secp)?;
 						Ok(tx_kernels2process.len())
 					});
 					running_threads.push_back(handle);
@@ -1982,7 +1982,8 @@ impl<'a> Extension<'a> {
 			// remaining part which not full of batch_size range proofs
 			if !tx_kernels.is_empty() {
 				let handle = s.spawn(move |_| {
-					TxKernel::batch_sig_verify(&tx_kernels, secp)?;
+					let secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
+					TxKernel::batch_sig_verify(&tx_kernels, &secp)?;
 					Ok(tx_kernels.len())
 				});
 				running_threads.push_back(handle);
@@ -2057,7 +2058,6 @@ impl<'a> Extension<'a> {
 		status: Option<Arc<SyncState>>,
 		batch_size: Option<usize>,
 		stop_state: Option<Arc<StopState>>,
-		secp: &Secp256k1,
 	) -> Result<(), Error> {
 		let now = Instant::now();
 
@@ -2127,7 +2127,8 @@ impl<'a> Extension<'a> {
 					debug_assert!(proofs.is_empty());
 
 					let handle = s.spawn(move |_| {
-						Output::batch_verify_proofs(&commits2process, &proofs2process, secp)?;
+						let mut secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
+						Output::batch_verify_proofs(&commits2process, &proofs2process, &mut secp)?;
 						Ok(proof_count)
 					});
 					running_threads.push_back(handle);
@@ -2137,7 +2138,8 @@ impl<'a> Extension<'a> {
 			// remaining part which not full of batch_size range proofs
 			if !proofs.is_empty() {
 				let handle = s.spawn(move |_| {
-					Output::batch_verify_proofs(&commits, &proofs, secp)?;
+					let mut secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
+					Output::batch_verify_proofs(&commits, &proofs, &mut secp)?;
 					Ok(proof_count)
 				});
 				running_threads.push_back(handle);

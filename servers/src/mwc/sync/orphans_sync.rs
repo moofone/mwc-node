@@ -20,6 +20,7 @@ use mwc_crates::chrono::{DateTime, Utc};
 use mwc_crates::log::{error, info};
 use mwc_crates::rand::prelude::*;
 use mwc_crates::rand::rng;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_p2p::{Peer, Peers};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -87,6 +88,8 @@ impl OrphansSync {
 		let orphans_pool = self.chain.get_orphans_pool();
 		let mut block_to_validate = orphans_pool.get_orphan_list();
 
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+
 		// let's clean up the unknown_blocks first
 		{
 			let now = Utc::now();
@@ -104,7 +107,7 @@ impl OrphansSync {
 			for b in blocks {
 				let _ = self
 					.chain
-					.process_block(b.clone(), mwc_chain::Options::NONE);
+					.process_block(&mut secp, b.clone(), mwc_chain::Options::NONE);
 			}
 
 			unknown_blocks.retain(|hash, (_block, time)| {
@@ -145,7 +148,10 @@ impl OrphansSync {
 						// it is a stale oprphan, we can process it...
 						let bl_hash = orphan.block.hash()?;
 						let bl_height = orphan.block.header.height;
-						match self.chain.process_block(orphan.block, orphan.opts) {
+						match self
+							.chain
+							.process_block(&mut secp, orphan.block, orphan.opts)
+						{
 							Ok(_) => info!("Processed stuck block {} at {}", bl_hash, bl_height),
 							Err(e) => info!(
 								"Unable to process stuck block {} at {}. Error: {}",

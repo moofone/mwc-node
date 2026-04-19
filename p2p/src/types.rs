@@ -47,7 +47,9 @@ use mwc_core::try_iter_map_vec;
 use mwc_crates::enum_primitive::{
 	enum_from_primitive, enum_from_primitive_impl, enum_from_primitive_impl_ty,
 };
+use mwc_crates::secp;
 use mwc_crates::secp::pedersen::RangeProof;
+use mwc_crates::secp::Secp256k1;
 use std::sync::RwLock;
 
 /// Maximum number of block headers a peer should ever send
@@ -87,6 +89,8 @@ const PEER_LISTENER_BUFFER_COUNT: u32 = 8;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+	#[error("Secp error, {0}")]
+	SecpError(secp::Error),
 	#[error("p2p Serialization error, {0}")]
 	Serialization(ser::Error),
 	#[error("p2p Connection error, {0}")]
@@ -168,6 +172,12 @@ impl From<mwc_chain::Error> for Error {
 impl From<io::Error> for Error {
 	fn from(e: io::Error) -> Error {
 		Error::Connection(e)
+	}
+}
+
+impl From<secp::Error> for Error {
+	fn from(err: secp::Error) -> Self {
+		Error::SecpError(err)
 	}
 }
 
@@ -915,6 +925,7 @@ pub trait ChainAdapter: Sync + Send {
 	/// A valid transaction has been received from one of our peers
 	fn transaction_received(
 		&self,
+		secp: &mut Secp256k1,
 		tx: core::Transaction,
 		stem: bool,
 	) -> Result<bool, mwc_chain::Error>;
@@ -933,6 +944,7 @@ pub trait ChainAdapter: Sync + Send {
 	/// may result in the peer being banned.
 	fn block_received(
 		&self,
+		secp: &mut Secp256k1,
 		b: core::Block,
 		peer_info: &PeerInfo,
 		opts: mwc_chain::Options,
@@ -940,6 +952,7 @@ pub trait ChainAdapter: Sync + Send {
 
 	fn compact_block_received(
 		&self,
+		secp: &mut Secp256k1,
 		cb: core::CompactBlock,
 		peer_info: &PeerInfo,
 	) -> Result<bool, mwc_chain::Error>;
@@ -970,12 +983,12 @@ pub trait ChainAdapter: Sync + Send {
 
 	/// Gets a full block by its hash.
 	/// Converts block to v2 compatibility if necessary (based on peer protocol version).
-	fn get_block(&self, h: Hash, peer_info: &PeerInfo) -> Option<core::Block>;
+	fn get_block(&self, secp: &Secp256k1, h: Hash, peer_info: &PeerInfo) -> Option<core::Block>;
 
 	/// Provides a reading view into the current txhashset state as well as
 	/// the required indexes for a consumer to rewind to a consistant state
 	/// at the provided block hash.
-	fn txhashset_read(&self, h: Hash) -> Option<TxHashSetRead>;
+	fn txhashset_read(&self, secp: &Secp256k1, h: Hash) -> Option<TxHashSetRead>;
 
 	/// Header of the txhashset archive currently being served to peers.
 	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, mwc_chain::Error>;

@@ -23,17 +23,24 @@ use util::{from_hex, ToHex};
 /// Serializes a secp PublicKey to and from hex
 pub mod pubkey_serde {
 	use mwc_crates::secp::key::PublicKey;
+	use mwc_crates::secp::Secp256k1;
 	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
-	use util::{from_hex, static_secp_instance, ToHex};
+	use util::{from_hex, ToHex};
 
 	///
 	pub fn serialize<S>(key: &PublicKey, serializer: S) -> Result<S::Ok, S::Error>
 	where
 		S: Serializer,
 	{
-		let static_secp = static_secp_instance();
-		let static_secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
-		serializer.serialize_str(&key.serialize_vec(&static_secp, true).to_hex())
+		use mwc_crates::serde::ser::Error;
+		let secp = Secp256k1::without_caps()
+			.map_err(|err| Error::custom(format!("Unable create Secp, {}", err)))?;
+
+		let hex_str = key
+			.serialize_vec(&secp, true)
+			.map_err(|err| Error::custom(format!("Public Key serialization error, {}", err)))?
+			.to_hex();
+		serializer.serialize_str(&hex_str)
 	}
 
 	///
@@ -42,8 +49,8 @@ pub mod pubkey_serde {
 		D: Deserializer<'de>,
 	{
 		use mwc_crates::serde::de::Error;
-		let static_secp = static_secp_instance();
-		let static_secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
+		let secp = Secp256k1::without_caps()
+			.map_err(|err| Error::custom(format!("Unable create Secp, {}", err)))?;
 		String::deserialize(deserializer)
 			.and_then(|string| {
 				from_hex(&string).map_err(|err| {
@@ -51,7 +58,7 @@ pub mod pubkey_serde {
 				})
 			})
 			.and_then(|bytes: Vec<u8>| {
-				PublicKey::from_slice(&static_secp, &bytes).map_err(|err| {
+				PublicKey::from_slice(&secp, &bytes).map_err(|err| {
 					Error::custom(format!("Unable to build Pub Key from {:?}, {}", bytes, err))
 				})
 			})
@@ -61,46 +68,70 @@ pub mod pubkey_serde {
 /// Serializes an Option<secp::Signature> to and from hex
 pub mod option_sig_serde {
 	use mwc_crates::secp;
-	use mwc_crates::serde::de::Error;
+	use mwc_crates::secp::Secp256k1;
 	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
-	use util::{from_hex, static_secp_instance, ToHex};
+	use util::{from_hex, ToHex};
 
 	///
-	pub fn serialize<S>(sig: &Option<secp::Signature>, serializer: S) -> Result<S::Ok, S::Error>
+	pub fn serialize<S>(
+		sig: &Option<secp::AggSigSignature>,
+		serializer: S,
+	) -> Result<S::Ok, S::Error>
 	where
 		S: Serializer,
 	{
-		let static_secp = static_secp_instance();
-		let static_secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
 		match sig {
 			Some(sig) => {
-				serializer.serialize_str(&(&sig.serialize_compact(&static_secp)[..]).to_hex())
+				let secp = Secp256k1::without_caps().map_err(|err| {
+					mwc_crates::serde::ser::Error::custom(format!("Unable create Secp, {}", err))
+				})?;
+
+				let sig_ser = sig.serialize_compact(&secp).map_err(|err| {
+					mwc_crates::serde::ser::Error::custom(format!(
+						"Unable serialize signature, {}",
+						err
+					))
+				})?;
+
+				serializer.serialize_str(&(&sig_ser[..]).to_hex())
 			}
 			None => serializer.serialize_none(),
 		}
 	}
 
 	///
-	pub fn deserialize<'de, D>(deserializer: D) -> Result<Option<secp::Signature>, D::Error>
+	pub fn deserialize<'de, D>(deserializer: D) -> Result<Option<secp::AggSigSignature>, D::Error>
 	where
 		D: Deserializer<'de>,
 	{
-		let static_secp = static_secp_instance();
-		let static_secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
 		Option::<String>::deserialize(deserializer).and_then(|res| match res {
 			Some(string) => from_hex(&string)
 				.map_err(|err| {
-					Error::custom(format!("Fail to parse signature HEX {}, {}", string, err))
+					mwc_crates::serde::de::Error::custom(format!(
+						"Fail to parse signature HEX {}, {}",
+						string, err
+					))
 				})
 				.and_then(|bytes: Vec<u8>| {
 					if bytes.len() < 64 {
-						return Err(Error::invalid_length(bytes.len(), &"64 bytes"));
+						return Err(mwc_crates::serde::de::Error::invalid_length(
+							bytes.len(),
+							&"64 bytes",
+						));
 					}
 					let mut b = [0u8; 64];
 					b.copy_from_slice(&bytes[0..64]);
-					secp::Signature::from_compact(&static_secp, &b)
+					let secp = Secp256k1::without_caps().map_err(|err| {
+						mwc_crates::serde::de::Error::custom(format!("Unable create Secp, {}", err))
+					})?;
+					secp::AggSigSignature::from_compact(&secp, &b)
 						.map(Some)
-						.map_err(|err| Error::custom(format!("Fail to decode signature, {}", err)))
+						.map_err(|err| {
+							mwc_crates::serde::de::Error::custom(format!(
+								"Fail to decode signature, {}",
+								err
+							))
+						})
 				}),
 			None => Ok(None),
 		})
@@ -110,9 +141,10 @@ pub mod option_sig_serde {
 /// Serializes an Option<secp::SecretKey> to and from hex
 pub mod option_seckey_serde {
 	use mwc_crates::secp;
+	use mwc_crates::secp::Secp256k1;
 	use mwc_crates::serde::de::Error;
 	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
-	use util::{from_hex, static_secp_instance, ToHex};
+	use util::{from_hex, ToHex};
 
 	///
 	pub fn serialize<S>(
@@ -133,8 +165,6 @@ pub mod option_seckey_serde {
 	where
 		D: Deserializer<'de>,
 	{
-		let static_secp = static_secp_instance();
-		let static_secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
 		Option::<String>::deserialize(deserializer).and_then(|res| match res {
 			Some(string) => from_hex(&string)
 				.map_err(|err| {
@@ -146,7 +176,10 @@ pub mod option_seckey_serde {
 					}
 					let mut b = [0u8; 32];
 					b.copy_from_slice(&bytes[0..32]);
-					secp::key::SecretKey::from_slice(&static_secp, &b)
+					let secp = Secp256k1::without_caps().map_err(|err| {
+						mwc_crates::serde::de::Error::custom(format!("Unable create Secp, {}", err))
+					})?;
+					secp::key::SecretKey::from_slice(&secp, &b)
 						.map(Some)
 						.map_err(|err| Error::custom(format!("Fail to decode key, {}", err)))
 				}),
@@ -158,27 +191,30 @@ pub mod option_seckey_serde {
 /// Serializes a secp::Signature to and from hex
 pub mod sig_serde {
 	use mwc_crates::secp;
+	use mwc_crates::secp::Secp256k1;
 	use mwc_crates::serde::de::Error;
 	use mwc_crates::serde::{Deserialize, Deserializer, Serializer};
-	use util::{from_hex, static_secp_instance, ToHex};
+	use util::{from_hex, ToHex};
 
 	///
-	pub fn serialize<S>(sig: &secp::Signature, serializer: S) -> Result<S::Ok, S::Error>
+	pub fn serialize<S>(sig: &secp::AggSigSignature, serializer: S) -> Result<S::Ok, S::Error>
 	where
 		S: Serializer,
 	{
-		let static_secp = static_secp_instance();
-		let static_secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
-		serializer.serialize_str(&(&sig.serialize_compact(&static_secp)[..]).to_hex())
+		let secp = Secp256k1::without_caps().map_err(|err| {
+			mwc_crates::serde::ser::Error::custom(format!("Unable create Secp, {}", err))
+		})?;
+		let sig_ser = sig.serialize_compact(&secp).map_err(|err| {
+			mwc_crates::serde::ser::Error::custom(format!("Unable serialize signature, {}", err))
+		})?;
+		serializer.serialize_str(&(&sig_ser[..]).to_hex())
 	}
 
 	///
-	pub fn deserialize<'de, D>(deserializer: D) -> Result<secp::Signature, D::Error>
+	pub fn deserialize<'de, D>(deserializer: D) -> Result<secp::AggSigSignature, D::Error>
 	where
 		D: Deserializer<'de>,
 	{
-		let static_secp = static_secp_instance();
-		let static_secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
 		String::deserialize(deserializer)
 			.and_then(|string| {
 				from_hex(&string).map_err(|err| {
@@ -191,7 +227,10 @@ pub mod sig_serde {
 				}
 				let mut b = [0u8; 64];
 				b.copy_from_slice(&bytes[0..64]);
-				secp::Signature::from_compact(&static_secp, &b)
+				let secp = Secp256k1::without_caps().map_err(|err| {
+					mwc_crates::serde::de::Error::custom(format!("Unable create Secp, {}", err))
+				})?;
+				secp::AggSigSignature::from_compact(&secp, &b)
 					.map_err(|err| Error::custom(format!("Fail to decode signature, {}", err)))
 			})
 	}
@@ -225,7 +264,11 @@ pub mod option_commitment_serde {
 				.map_err(|err| {
 					Error::custom(format!("Fail to parse Commit from HEX {}, {}", string, err))
 				})
-				.and_then(|bytes: Vec<u8>| Ok(Some(Commitment::from_vec(bytes.to_vec())))),
+				.and_then(|bytes: Vec<u8>| {
+					Ok(Some(Commitment::from_vec(bytes.to_vec()).map_err(|e| {
+						Error::custom(format!("Invalid Commit {}, {}", string, e))
+					})?))
+				}),
 			None => Ok(None),
 		})
 	}
@@ -273,7 +316,10 @@ where
 				Error::custom(format!("Fail to parse commitment HEX {}, {}", string, err))
 			})
 		})
-		.and_then(|bytes: Vec<u8>| Ok(Commitment::from_vec(bytes.to_vec())))
+		.and_then(|bytes: Vec<u8>| {
+			Ok(Commitment::from_vec(bytes.to_vec())
+				.map_err(|e| Error::custom(format!("Invalid Commit {:?}, {}", bytes, e)))?)
+		})
 }
 
 /// Seralizes a byte string into hex
@@ -393,10 +439,9 @@ mod test {
 	use crate::libtx::aggsig;
 	use mwc_crates::rand::{rng, Rng};
 	use mwc_crates::secp::key::{PublicKey, SecretKey};
-	use mwc_crates::secp::{Message, Signature};
+	use mwc_crates::secp::{AggSigSignature, ContextFlag, Message, Secp256k1};
 	use mwc_crates::serde::{self, Deserialize, Serialize};
 	use mwc_crates::serde_json;
-	use util::static_secp_instance;
 
 	#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone)]
 	#[serde(crate = "serde")]
@@ -406,11 +451,11 @@ mod test {
 		#[serde(with = "pubkey_serde")]
 		pub pub_key: PublicKey,
 		#[serde(with = "option_sig_serde")]
-		pub opt_sig: Option<Signature>,
+		pub opt_sig: Option<AggSigSignature>,
 		#[serde(with = "option_commitment_serde")]
 		pub opt_commit: Option<Commitment>,
 		#[serde(with = "sig_serde")]
-		pub sig: Signature,
+		pub sig: AggSigSignature,
 		#[serde(with = "string_or_u64")]
 		pub num: u64,
 		#[serde(with = "opt_string_or_u64")]
@@ -419,9 +464,8 @@ mod test {
 
 	impl SerTest {
 		pub fn random() -> SerTest {
-			let static_secp = static_secp_instance();
-			let secp = static_secp.lock().unwrap_or_else(|e| e.into_inner());
-			let sk = SecretKey::new(&secp, &mut rng());
+			let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+			let sk = SecretKey::new(&secp, &mut rng()).unwrap();
 			let mut msg = [0u8; 32];
 			rng().fill_bytes(&mut msg);
 			let msg = Message::from_slice(&msg).unwrap();
@@ -429,7 +473,7 @@ mod test {
 			let mut commit = [0u8; 33];
 			commit[0] = 0x09;
 			rng().fill_bytes(&mut commit[1..]);
-			let commit = Commitment::from_vec(commit.to_vec());
+			let commit = Commitment::from_vec(commit.to_vec()).unwrap();
 			SerTest {
 				opt_skey: Some(sk.clone()),
 				pub_key: PublicKey::from_secret_key(&secp, &sk).unwrap(),

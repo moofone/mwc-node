@@ -75,6 +75,7 @@ pub struct CbData {
 // If a wallet listener URL is not provided the reward will be "burnt"
 // Warning: This call does not return until/unless a new block can be built
 pub fn get_block(
+	secp: &mut Secp256k1,
 	chain: &Arc<mwc_chain::Chain>,
 	tx_pool: &ServerTxPool,
 	key_id: Option<Identifier>,
@@ -91,6 +92,7 @@ pub fn get_block(
 		}
 
 		match build_block(
+			secp,
 			chain,
 			tx_pool,
 			new_key_id.clone(),
@@ -140,6 +142,7 @@ pub fn get_block(
 /// Builds a new block with the chain head as previous and eligible
 /// transactions from the pool.
 fn build_block(
+	secp: &mut Secp256k1,
 	chain: &Arc<mwc_chain::Chain>,
 	tx_pool: &ServerTxPool,
 	key_id: Option<Identifier>,
@@ -172,7 +175,7 @@ fn build_block(
 	let txs = match tx_pool
 		.read()
 		.unwrap_or_else(|e| e.into_inner())
-		.prepare_mineable_transactions(chain.secp())
+		.prepare_mineable_transactions(secp)
 	{
 		Ok(txs) => txs,
 		Err(e) => {
@@ -199,7 +202,7 @@ fn build_block(
 		client,
 		wallet_listener_url,
 		block_fees,
-		chain.secp(),
+		secp,
 	)?;
 	let mut b = core::Block::from_reward(
 		chain.get_context_id(),
@@ -208,15 +211,11 @@ fn build_block(
 		output,
 		kernel,
 		difficulty.difficulty,
-		chain.secp(),
+		secp,
 	)?;
 
 	// making sure we're not spending time mining a useless block
-	b.validate(
-		chain.get_context_id(),
-		&head.total_kernel_offset,
-		chain.secp(),
-	)?;
+	b.validate(chain.get_context_id(), &head.total_kernel_offset, secp)?;
 
 	b.header.pow.nonce = rng().random();
 	b.header.pow.secondary_scaling = difficulty.secondary_scaling;
@@ -233,7 +232,7 @@ fn build_block(
 	);
 
 	// Now set txhashset roots and sizes on the header of the block being built.
-	match chain.set_txhashset_roots(&mut b) {
+	match chain.set_txhashset_roots(secp, &mut b) {
 		Ok(_) => Ok((b, block_fees)),
 		Err(e) => {
 			match e {
@@ -263,15 +262,15 @@ fn build_block(
 fn burn_reward(
 	context_id: u32,
 	block_fees: BlockFees,
-	secp: &Secp256k1,
+	secp: &mut Secp256k1,
 ) -> Result<(core::Output, core::TxKernel, BlockFees), Error> {
 	warn!("Burning block fees: {:?}", block_fees);
-	let keychain = ExtKeychain::from_random_seed(global::is_floonet(context_id))?;
+	let keychain = ExtKeychain::from_random_seed(secp, global::is_floonet(context_id))?;
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0)?;
 	let (out, kernel) = mwc_core::libtx::reward::output(
 		context_id,
 		&keychain,
-		&ProofBuilder::new(&keychain)?,
+		&ProofBuilder::new(secp, &keychain)?,
 		&key_id,
 		block_fees.fees,
 		false,
@@ -288,7 +287,7 @@ fn get_coinbase(
 	client: &HttpClient,
 	wallet_listener_url: Option<String>,
 	block_fees: BlockFees,
-	secp: &Secp256k1,
+	secp: &mut Secp256k1,
 ) -> Result<(core::Output, core::TxKernel, BlockFees), Error> {
 	match wallet_listener_url {
 		None => {

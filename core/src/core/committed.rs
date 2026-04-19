@@ -24,7 +24,6 @@ use mwc_crates::secp::pedersen::Commitment;
 use mwc_crates::secp::Secp256k1;
 use mwc_crates::serde::{self, Deserialize, Serialize};
 use std::cmp;
-use std::sync::Arc;
 use util::secp_static;
 
 /// Errors from summing and verifying kernel excesses via committed trait.
@@ -165,8 +164,6 @@ pub fn sum_commits(
 	} else {
 		// many items we better to process in multiple threads.
 		let num_cores = num_cpus::get();
-		let secp = Arc::new(secp);
-
 		let sum_result = crossbeam::thread::scope(|s| {
 			const COMMITS_PER_THREAD_LIMIT: usize = 20;
 
@@ -179,9 +176,11 @@ pub fn sum_commits(
 				for thr_idx in 0..pos_thr_num {
 					let idx1 = positive.len() * thr_idx / pos_thr_num;
 					let idx2 = positive.len() * (thr_idx + 1) / pos_thr_num;
-					let secp = secp.clone();
 					let pos_chunk: Vec<Commitment> = positive[idx1..idx2].to_vec();
-					let handle = s.spawn(move |_| secp.commit_sum(pos_chunk, vec![]));
+					let handle = s.spawn(move |_| {
+						let secp = Secp256k1::without_caps()?;
+						secp.commit_sum(pos_chunk, vec![])
+					});
 					pos_handles.push(handle);
 				}
 			}
@@ -197,10 +196,10 @@ pub fn sum_commits(
 					let idx1 = negative.len() * thr_idx / neg_thr_num;
 					let idx2 = negative.len() * (thr_idx + 1) / neg_thr_num;
 
-					let secp = secp.clone();
 					let neg_chunk: Vec<Commitment> = negative[idx1..idx2].to_vec();
 					let handle = s.spawn(move |_| {
 						// note, processing negative with positive sign, because we will subtrucat them at the final step
+						let secp = Secp256k1::without_caps()?;
 						secp.commit_sum(neg_chunk, vec![])
 					});
 					neg_handles.push(handle);

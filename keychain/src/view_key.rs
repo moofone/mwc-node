@@ -22,8 +22,6 @@ use super::extkey_bip32::{
 };
 use super::types::{Error, Keychain};
 use crate::SwitchCommitmentType;
-use mwc_crates::secp::constants::GENERATOR_PUB_J_RAW;
-use mwc_crates::secp::ffi;
 use mwc_crates::secp::key::{PublicKey, SecretKey};
 use mwc_crates::secp::Secp256k1;
 
@@ -57,6 +55,7 @@ pub struct ViewKey {
 
 impl ViewKey {
 	pub fn create<K, H>(
+		secp: &Secp256k1,
 		keychain: &K,
 		ext_key: ExtendedPrivKey,
 		hasher: &mut H,
@@ -66,8 +65,6 @@ impl ViewKey {
 		K: Keychain,
 		H: BIP32Hasher,
 	{
-		let secp = keychain.secp();
-
 		let ExtendedPubKey {
 			network: _,
 			depth,
@@ -77,11 +74,11 @@ impl ViewKey {
 			chain_code,
 		} = ExtendedPubKey::from_private(secp, &ext_key, hasher)?;
 
-		let mut switch_public_key = PublicKey(ffi::PublicKey(GENERATOR_PUB_J_RAW));
+		let mut switch_public_key = PublicKey::pub_j_raw();
 		switch_public_key.mul_assign(secp, &ext_key.secret_key)?;
 		let switch_public_key = Some(switch_public_key);
 
-		let rewind_hash = Self::rewind_hash(secp, keychain.public_root_key()?);
+		let rewind_hash = Self::rewind_hash(secp, keychain.public_root_key(secp)?)?;
 
 		Ok(Self {
 			is_floo,
@@ -95,9 +92,9 @@ impl ViewKey {
 		})
 	}
 
-	pub fn rewind_hash(secp: &Secp256k1, public_root_key: PublicKey) -> Vec<u8> {
-		let ser = public_root_key.serialize_vec(secp, true);
-		blake2b(32, &[], &ser[..]).as_bytes().to_vec()
+	pub fn rewind_hash(secp: &Secp256k1, public_root_key: PublicKey) -> Result<Vec<u8>, Error> {
+		let ser = public_root_key.serialize_vec(secp, true)?;
+		Ok(blake2b(32, &[], &ser[..]).as_bytes().to_vec())
 	}
 
 	fn ckd_pub_tweak<H>(
@@ -113,7 +110,7 @@ impl ViewKey {
 			ChildNumber::Hardened { .. } => Err(BIP32Error::CannotDeriveFromHardenedKey.into()),
 			ChildNumber::Normal { index: n } => {
 				hasher.init_sha512(&self.chain_code[..])?;
-				hasher.append_sha512(&self.public_key.serialize_vec(secp, true)[..]);
+				hasher.append_sha512(&self.public_key.serialize_vec(secp, true)?[..]);
 				let mut be_n = [0; 4];
 				BigEndian::write_u32(&mut be_n, n);
 				hasher.append_sha512(&be_n);
@@ -143,7 +140,7 @@ impl ViewKey {
 
 		let switch_public_key = match &self.switch_public_key {
 			Some(p) => {
-				let mut j = PublicKey(ffi::PublicKey(GENERATOR_PUB_J_RAW));
+				let mut j = PublicKey::pub_j_raw();
 				j.mul_assign(secp, &secret_key)?;
 				Some(PublicKey::from_combination(secp, vec![p, &j])?)
 			}
@@ -153,7 +150,7 @@ impl ViewKey {
 		Ok(Self {
 			is_floo: self.is_floo,
 			depth: self.depth + 1,
-			parent_fingerprint: self.fingerprint(secp, hasher),
+			parent_fingerprint: self.fingerprint(secp, hasher)?,
 			child_number: i,
 			public_key,
 			switch_public_key,
@@ -193,18 +190,18 @@ impl ViewKey {
 		}
 	}
 
-	fn identifier<H>(&self, secp: &Secp256k1, hasher: &mut H) -> [u8; 20]
+	fn identifier<H>(&self, secp: &Secp256k1, hasher: &mut H) -> Result<[u8; 20], Error>
 	where
 		H: BIP32Hasher,
 	{
-		let sha2_res = hasher.sha_256(&self.public_key.serialize_vec(secp, true)[..]);
-		hasher.ripemd_160(&sha2_res)
+		let sha2_res = hasher.sha_256(&self.public_key.serialize_vec(secp, true)?[..]);
+		Ok(hasher.ripemd_160(&sha2_res))
 	}
 
-	fn fingerprint<H>(&self, secp: &Secp256k1, hasher: &mut H) -> Fingerprint
+	fn fingerprint<H>(&self, secp: &Secp256k1, hasher: &mut H) -> Result<Fingerprint, Error>
 	where
 		H: BIP32Hasher,
 	{
-		Fingerprint::from(&self.identifier(secp, hasher)[0..4])
+		Ok(Fingerprint::from(&self.identifier(secp, hasher)?[0..4]))
 	}
 }

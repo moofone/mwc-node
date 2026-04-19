@@ -19,7 +19,7 @@ use mwc_core::core::merkle_proof::MerkleProof;
 use mwc_core::core::{FeeFields, KernelFeatures, TxKernel};
 use mwc_core::{core, ser};
 use mwc_crates::secp;
-use mwc_crates::secp::pedersen;
+use mwc_crates::secp::{pedersen, Secp256k1};
 use mwc_crates::serde::de::MapAccess;
 use mwc_crates::serde::ser::SerializeStruct;
 use mwc_crates::serde::{self, Deserialize, Serialize};
@@ -263,7 +263,8 @@ impl<'de> serde::de::Visitor<'de> for PrintableCommitmentVisitor {
 					"Unable to parse pedersen Commitment {}, {}",
 					v, e
 				))
-			})?),
+			})?)
+			.map_err(|e| serde::de::Error::custom(format!("Invalid commit, {}", e)))?,
 		})
 	}
 }
@@ -292,6 +293,7 @@ pub struct OutputPrintable {
 
 impl OutputPrintable {
 	pub fn from_output(
+		secp: &Secp256k1,
 		output: &core::Output,
 		chain: &mwc_chain::Chain,
 		block_header: Option<&core::BlockHeader>,
@@ -332,7 +334,7 @@ impl OutputPrintable {
 		let mut merkle_proof = None;
 		if include_merkle_proof && output.is_coinbase() && !spent {
 			if let Some(block_header) = block_header {
-				merkle_proof = chain.get_merkle_proof(output, &block_header).ok();
+				merkle_proof = chain.get_merkle_proof(secp, output, &block_header).ok();
 			}
 		};
 
@@ -454,7 +456,9 @@ impl<'de> serde::de::Deserialize<'de> for OutputPrintable {
 									val, e
 								))
 							})?;
-							commit = Some(pedersen::Commitment::from_vec(vec));
+							commit = Some(pedersen::Commitment::from_vec(vec).map_err(|e| {
+								serde::de::Error::custom(format!("Invalid commit {}, {}", val, e))
+							})?)
 						}
 						Field::Spent => {
 							no_dup!(spent);
@@ -573,7 +577,7 @@ impl TxKernelPrintable {
 			fee,
 			lock_height,
 			excess: k.excess.to_hex(),
-			excess_sig: (&k.excess_sig.to_raw_data()[..]).to_hex(),
+			excess_sig: (&k.excess_sig.as_ref()[..]).to_hex(),
 		}
 	}
 }
@@ -679,6 +683,7 @@ pub struct BlockPrintable {
 
 impl BlockPrintable {
 	pub fn from_block(
+		secp: &Secp256k1,
 		block: &core::Block,
 		chain: &mwc_chain::Chain,
 		include_proof: bool,
@@ -691,6 +696,7 @@ impl BlockPrintable {
 			.iter()
 			.map(|output| {
 				OutputPrintable::from_output(
+					secp,
 					output,
 					chain,
 					Some(&block.header),
@@ -731,6 +737,7 @@ impl CompactBlockPrintable {
 	/// Convert a compact block into a printable representation suitable for
 	/// api response
 	pub fn from_compact_block(
+		secp: &Secp256k1,
 		cb: &core::CompactBlock,
 		chain: &mwc_chain::Chain,
 	) -> Result<CompactBlockPrintable, mwc_chain::Error> {
@@ -740,7 +747,7 @@ impl CompactBlockPrintable {
 		let out_full = cb
 			.out_full()
 			.iter()
-			.map(|x| OutputPrintable::from_output(x, chain, Some(&block.header), false, true))
+			.map(|x| OutputPrintable::from_output(secp, x, chain, Some(&block.header), false, true))
 			.collect::<Result<Vec<_>, _>>()?;
 		let kern_full = cb
 			.kern_full()

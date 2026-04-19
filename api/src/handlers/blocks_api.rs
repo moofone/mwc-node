@@ -23,6 +23,7 @@ use mwc_crates::bytes::Bytes;
 use mwc_crates::hyper::{Request, StatusCode};
 use mwc_crates::lazy_static::lazy_static;
 use mwc_crates::regex::Regex;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_crates::url;
 use std::sync::Weak;
 
@@ -94,6 +95,7 @@ impl HeaderHandler {
 	// Try to get hash from height, hash or output commit
 	pub fn parse_inputs(
 		&self,
+		secp: &Secp256k1,
 		height: Option<u64>,
 		hash: Option<Hash>,
 		commit: Option<String>,
@@ -117,7 +119,7 @@ impl HeaderHandler {
 			return Ok(hash);
 		}
 		if let Some(commit) = commit {
-			let oid = match get_output_v2(&self.chain, &commit, false, false)? {
+			let oid = match get_output_v2(secp, &self.chain, &commit, false, false)? {
 				Some((_, o)) => o,
 				None => return Err(Error::NotFound(format!("Output {} not found", commit))),
 			};
@@ -166,6 +168,7 @@ pub struct BlockHandler {
 impl BlockHandler {
 	pub fn get_block(
 		&self,
+		secp: &Secp256k1,
 		h: &Hash,
 		include_proof: bool,
 		include_merkle_proof: bool,
@@ -174,13 +177,15 @@ impl BlockHandler {
 		let block = chain
 			.get_block(h)
 			.map_err(|e| Error::NotFound(format!("Block for hash {}, {}", h, e)))?;
-		BlockPrintable::from_block(&block, &chain, include_proof, include_merkle_proof).map_err(
-			|e| Error::Internal(format!("chain error, broken block for hash {}. {}", h, e)),
-		)
+		BlockPrintable::from_block(secp, &block, &chain, include_proof, include_merkle_proof)
+			.map_err(|e| {
+				Error::Internal(format!("chain error, broken block for hash {}. {}", h, e))
+			})
 	}
 
 	pub fn get_blocks(
 		&self,
+		secp: &Secp256k1,
 		mut start_height: u64,
 		end_height: u64,
 		mut max: u64,
@@ -211,7 +216,7 @@ impl BlockHandler {
 		for h in start_height..=end_height {
 			result_set.last_retrieved_height = h;
 
-			let hash = match self.parse_inputs(Some(h), None, None) {
+			let hash = match self.parse_inputs(secp, Some(h), None, None) {
 				Err(e) => {
 					if let Error::NotFound(_) = e {
 						continue;
@@ -222,7 +227,7 @@ impl BlockHandler {
 				Ok(h) => h,
 			};
 
-			let block_res = self.get_block(&hash, include_proof == Some(true), false);
+			let block_res = self.get_block(secp, &hash, include_proof == Some(true), false);
 
 			match block_res {
 				Err(e) => {
@@ -252,12 +257,17 @@ impl BlockHandler {
 			.height)
 	}
 
-	fn get_compact_block(&self, h: &Hash) -> Result<CompactBlockPrintable, Error> {
+	fn get_compact_block(
+		&self,
+		secp: &Secp256k1,
+		h: &Hash,
+	) -> Result<CompactBlockPrintable, Error> {
 		let chain = w(&self.chain)?;
 		let block = chain
 			.get_block(h)
 			.map_err(|e| Error::NotFound(format!("Block for hash {}, {}", h, e)))?;
 		CompactBlockPrintable::from_compact_block(
+			secp,
 			&mwc_core::core::CompactBlock::from(block)
 				.map_err(|e| Error::Internal(format!("Unable to build a CompactBlock, {}", e)))?,
 			&chain,
@@ -296,6 +306,7 @@ impl BlockHandler {
 	// Try to get hash from height, hash or output commit
 	pub fn parse_inputs(
 		&self,
+		secp: &Secp256k1,
 		height: Option<u64>,
 		hash: Option<Hash>,
 		commit: Option<String>,
@@ -319,7 +330,7 @@ impl BlockHandler {
 			return Ok(hash);
 		}
 		if let Some(commit) = commit {
-			let oid = match get_output_v2(&self.chain, &commit, false, false)? {
+			let oid = match get_output_v2(secp, &self.chain, &commit, false, false)? {
 				Some((_, o)) => o,
 				None => return Err(Error::NotFound(format!("Output {}", commit)).into()),
 			};
@@ -372,6 +383,17 @@ impl Handler for BlockHandler {
 
 		let mut include_proof = false;
 		let mut include_merkle_proof = true;
+
+		let secp = match Secp256k1::with_caps(ContextFlag::VerifyOnly) {
+			Ok(s) => s,
+			Err(e) => {
+				return response(
+					StatusCode::INTERNAL_SERVER_ERROR,
+					format!("failed to create secp instance: {}", e),
+				)
+			}
+		};
+
 		if let Some(params) = req.uri().query() {
 			let query = url::form_urlencoded::parse(params.as_bytes());
 			let mut compact = false;
@@ -390,9 +412,9 @@ impl Handler for BlockHandler {
 			}
 
 			if compact {
-				return result_to_response(self.get_compact_block(&h));
+				return result_to_response(self.get_compact_block(&secp, &h));
 			}
 		}
-		result_to_response(self.get_block(&h, include_proof, include_merkle_proof))
+		result_to_response(self.get_block(&secp, &h, include_proof, include_merkle_proof))
 	}
 }

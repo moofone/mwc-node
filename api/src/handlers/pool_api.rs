@@ -89,7 +89,7 @@ where
 		&self,
 		tx: Transaction,
 		fluff: Option<bool>,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), Error> {
 		let pool_arc = w(&self.tx_pool)?;
 		let source = mwc_pool::TxSource::PushApi;
@@ -140,7 +140,6 @@ where
 async fn update_pool<B, P>(
 	pool: Weak<RwLock<mwc_pool::TransactionPool<B, P>>>,
 	req: Request<Bytes>,
-	secp: &Secp256k1,
 ) -> Result<(), Error>
 where
 	B: BlockChain,
@@ -186,6 +185,8 @@ where
 		tx.kernels().len(),
 	);
 
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+
 	//  Push to tx pool.
 	let mut tx_pool = pool.write().unwrap_or_else(|e| e.into_inner());
 	let header = tx_pool
@@ -193,7 +194,7 @@ where
 		.chain_head()
 		.map_err(|e| Error::Internal(format!("Failed to get chain head: {}", e)))?;
 	tx_pool
-		.add_to_pool(source, tx, !fluff, &header, secp)
+		.add_to_pool(source, tx, !fluff, &header, &mut secp)
 		.map_err(|e| Error::Internal(format!("Failed to update pool: {}", e)))?;
 	Ok(())
 }
@@ -206,8 +207,7 @@ where
 	fn post(&self, req: Request<Bytes>) -> ResponseFuture {
 		let pool = self.tx_pool.clone();
 		Box::pin(async move {
-			let secp = Secp256k1::with_caps(ContextFlag::Commit);
-			let res = match update_pool(pool, req, &secp).await {
+			let res = match update_pool(pool, req).await {
 				Ok(_) => just_response(StatusCode::OK, ""),
 				Err(e) => {
 					just_response(StatusCode::INTERNAL_SERVER_ERROR, format!("failed: {}", e))

@@ -32,7 +32,7 @@ use mwc_crates::serde::{de, ser}; //TODO: Convert errors to use ErrorKind
 use mwc_crates::secp::constants::SECRET_KEY_SIZE;
 use mwc_crates::secp::key::{PublicKey, SecretKey, ZERO_KEY};
 use mwc_crates::secp::pedersen::Commitment;
-use mwc_crates::secp::{self, Message, Secp256k1, Signature};
+use mwc_crates::secp::{self, EcdsaSignature, Message, Secp256k1};
 use mwc_crates::zeroize::Zeroize;
 use mwc_util::ToHex;
 
@@ -171,10 +171,10 @@ impl Identifier {
 		self.0
 	}
 
-	pub fn from_pubkey(secp: &Secp256k1, pubkey: &PublicKey) -> Identifier {
-		let bytes = pubkey.serialize_vec(secp, true);
+	pub fn from_pubkey(secp: &Secp256k1, pubkey: &PublicKey) -> Result<Identifier, Error> {
+		let bytes = pubkey.serialize_vec(secp, true)?;
 		let identifier = blake2b(IDENTIFIER_SIZE, &[], &bytes[..]);
-		Identifier::from_bytes(&identifier.as_bytes())
+		Ok(Identifier::from_bytes(&identifier.as_bytes()))
 	}
 
 	// we have to use e.description  because of the bug at rust-secp256k1-zkp
@@ -185,7 +185,7 @@ impl Identifier {
 	pub fn from_secret_key(secp: &Secp256k1, key: &SecretKey) -> Result<Identifier, Error> {
 		let key_id =
 			PublicKey::from_secret_key(secp, key).map_err(|e| Error::Secp(format!("{}", e)))?;
-		Ok(Identifier::from_pubkey(secp, &key_id))
+		Identifier::from_pubkey(secp, &key_id)
 	}
 
 	pub fn from_hex(hex: &str) -> Result<Identifier, Error> {
@@ -267,8 +267,11 @@ impl BlindingFactor {
 		self.0 == ZERO_KEY.as_ref()
 	}
 
-	pub fn rand(secp: &Secp256k1) -> BlindingFactor {
-		BlindingFactor::from_secret_key(SecretKey::new(secp, &mut rng()))
+	pub fn rand(secp: &Secp256k1) -> Result<BlindingFactor, Error> {
+		Ok(BlindingFactor::from_secret_key(SecretKey::new(
+			secp,
+			&mut rng(),
+		)?))
 	}
 
 	pub fn from_hex(hex: &str) -> Result<BlindingFactor, Error> {
@@ -487,13 +490,18 @@ pub struct ValueExtKeychainPath {
 pub trait Keychain: Sync + Send + Clone {
 	/// Generates a keychain from a raw binary seed (which has already been
 	/// decrypted if applicable).
-	fn from_seed(seed: &[u8], is_floo: bool) -> Result<Self, Error>;
+	fn from_seed(secp: &Secp256k1, seed: &[u8], is_floo: bool) -> Result<Self, Error>;
 
 	/// Generates a keychain from a list of space-separated mnemonic words
-	fn from_mnemonic(word_list: &str, extension_word: &str, is_floo: bool) -> Result<Self, Error>;
+	fn from_mnemonic(
+		secp: &Secp256k1,
+		word_list: &str,
+		extension_word: &str,
+		is_floo: bool,
+	) -> Result<Self, Error>;
 
 	/// Generates a keychain from a randomly generated seed. Mostly used for tests.
-	fn from_random_seed(is_floo: bool) -> Result<Self, Error>;
+	fn from_random_seed(secp: &Secp256k1, is_floo: bool) -> Result<Self, Error>;
 
 	/// XOR masks the keychain's master key against another key
 	fn mask_master_key(&mut self, mask: &SecretKey) -> Result<(), Error>;
@@ -506,32 +514,42 @@ pub trait Keychain: Sync + Send + Clone {
 	fn derive_key_id(depth: u8, d1: u32, d2: u32, d3: u32, d4: u32) -> Result<Identifier, Error>;
 
 	/// The public root key
-	fn public_root_key(&self) -> Result<PublicKey, Error>;
+	fn public_root_key(&self, secp: &Secp256k1) -> Result<PublicKey, Error>;
 
 	fn private_root_key(&self) -> SecretKey;
 
 	fn derive_key(
 		&self,
+		secp: &Secp256k1,
 		amount: u64,
 		id: &Identifier,
 		switch: SwitchCommitmentType,
 	) -> Result<SecretKey, Error>;
+
 	fn commit(
 		&self,
+		secp: &Secp256k1,
 		amount: u64,
 		id: &Identifier,
 		switch: SwitchCommitmentType,
 	) -> Result<Commitment, Error>;
-	fn blind_sum(&self, blind_sum: &BlindSum) -> Result<BlindingFactor, Error>;
+
+	fn blind_sum(&self, secp: &Secp256k1, blind_sum: &BlindSum) -> Result<BlindingFactor, Error>;
+
 	fn sign(
 		&self,
+		secp: &Secp256k1,
 		msg: &Message,
 		amount: u64,
 		id: &Identifier,
 		switch: SwitchCommitmentType,
-	) -> Result<Signature, Error>;
-	fn sign_with_blinding(&self, _: &Message, _: &BlindingFactor) -> Result<Signature, Error>;
-	fn secp(&self) -> &Secp256k1;
+	) -> Result<EcdsaSignature, Error>;
+	fn sign_with_blinding(
+		&self,
+		secp: &Secp256k1,
+		_: &Message,
+		_: &BlindingFactor,
+	) -> Result<EcdsaSignature, Error>;
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug, Serialize, Deserialize)]
@@ -602,10 +620,10 @@ mod test {
 	// split a key, sum the split keys and confirm the sum matches the original key
 	#[test]
 	fn split_blinding_factor() {
-		let secp = Secp256k1::new();
-		let skey_in = SecretKey::new(&secp, &mut rng());
+		let secp = Secp256k1::new().unwrap();
+		let skey_in = SecretKey::new(&secp, &mut rng()).unwrap();
 		let blind = BlindingFactor::from_secret_key(skey_in.clone());
-		let blind_1 = BlindingFactor::rand(&secp);
+		let blind_1 = BlindingFactor::rand(&secp).unwrap();
 		let blind_2 = blind.split(&blind_1, &secp).unwrap();
 
 		let mut skey_sum = blind_1.secret_key(&secp).unwrap();
@@ -618,8 +636,8 @@ mod test {
 	// the same key that we started with (k + 0 = k)
 	#[test]
 	fn zero_key_addition() {
-		let secp = Secp256k1::new();
-		let skey_in = SecretKey::new(&secp, &mut rng());
+		let secp = Secp256k1::new().unwrap();
+		let skey_in = SecretKey::new(&secp, &mut rng()).unwrap();
 		let skey_zero = ZERO_KEY;
 
 		let mut skey_out = skey_in.clone();

@@ -50,6 +50,7 @@ use mwc_core::global;
 use mwc_core::stratum::connections;
 use mwc_core::{pow, ser};
 use mwc_crates::log::{debug, error, info, warn};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_crates::tokio::sync::Mutex;
 use mwc_keychain;
 use mwc_util;
@@ -269,27 +270,32 @@ impl Handler {
 				}
 			},
 			"submit" => {
-				let res = self.handle_submit(request.params, worker_id);
-				// this key_id has been used now, reset
-				let res = match res {
-					Ok(ok) => {
-						self.ip_pool.report_ok_shares(ip);
-						Ok(ok)
-					}
-					Err(rpc_err) => {
-						if rpc_err.code != RpcError::too_late().code {
-							self.ip_pool.report_fail_noise(ip);
+				match Secp256k1::with_caps(ContextFlag::Commit) {
+					Ok(mut secp) => {
+						let res = self.handle_submit(&mut secp, request.params, worker_id);
+						// this key_id has been used now, reset
+						let res = match res {
+							Ok(ok) => {
+								self.ip_pool.report_ok_shares(ip);
+								Ok(ok)
+							}
+							Err(rpc_err) => {
+								if rpc_err.code != RpcError::too_late().code {
+									self.ip_pool.report_fail_noise(ip);
+								};
+								Err(rpc_err)
+							}
 						};
-						Err(rpc_err)
+						if let Ok((_, true)) = res {
+							self.current_state
+								.write()
+								.unwrap_or_else(|e| e.into_inner())
+								.current_key_id = None;
+						}
+						res.map(|(v, _)| v)
 					}
-				};
-				if let Ok((_, true)) = res {
-					self.current_state
-						.write()
-						.unwrap_or_else(|e| e.into_inner())
-						.current_key_id = None;
+					Err(_) => Err(RpcError::internal_error("unable create secp context")),
 				}
-				res.map(|(v, _)| v)
 			}
 			"keepalive" => self.handle_keepalive(),
 			"getjobtemplate" => {
@@ -425,6 +431,7 @@ impl Handler {
 	// network
 	fn handle_submit(
 		&self,
+		secp: &mut Secp256k1,
 		params: Option<Value>,
 		worker_id: usize,
 	) -> Result<(Value, bool), RpcError> {
@@ -510,7 +517,7 @@ impl Handler {
 			// This is a full solution, submit it to the network
 			let res = self
 				.chain
-				.process_block(b.clone(), mwc_chain::Options::MINE);
+				.process_block(secp, b.clone(), mwc_chain::Options::MINE);
 			if let Err(e) = res {
 				// Return error status
 				error!(
@@ -646,6 +653,9 @@ impl Handler {
 		let mining_wallet_client =
 			HttpClient::new(self.chain.get_context_id(), Duration::from_secs(5), None);
 
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit)
+			.map_err(|e| format!("Unable create secp instance, {}", e))?;
+
 		loop {
 			if self.stop_state.is_stopped() {
 				break;
@@ -674,6 +684,7 @@ impl Handler {
 
 					// Build the new block (version)
 					let (new_block, block_fees) = match mine_block::get_block(
+						&mut secp,
 						&self.chain,
 						tx_pool,
 						self.current_state

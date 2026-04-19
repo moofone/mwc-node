@@ -16,7 +16,6 @@
 //! JSON-RPC Stub generation for the Foreign API
 
 use crate::foreign::Foreign;
-use crate::handlers::utils::w;
 use crate::rest::Error;
 use crate::types::{
 	BlockHeaderPrintable, BlockListing, BlockPrintable, LocatedTxKernel, OutputListing,
@@ -26,6 +25,7 @@ use crate::{Libp2pMessages, Libp2pPeers};
 use mwc_core::core::hash::Hash;
 use mwc_core::core::transaction::Transaction;
 use mwc_crates::easy_jsonrpc_mwc;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_crates::sysinfo;
 use mwc_crates::sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 use mwc_p2p::types::{PeerInfoDisplayLegacy, ProcessStatus};
@@ -1206,7 +1206,8 @@ where
 				.map_err(|e| Error::Argument(format!("invalid block hash: {}", e)))?;
 			parsed_hash = Some(Hash::from_vec(&vec));
 		}
-		Foreign::get_header(self, height, parsed_hash, commit)
+		let secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
+		Foreign::get_header(self, &secp, height, parsed_hash, commit)
 	}
 
 	fn get_block(
@@ -1232,8 +1233,11 @@ where
 				.map_err(|e| Error::Argument(format!("invalid block hash: {}", e)))?;
 			parsed_hash = Some(Hash::from_vec(&vec));
 		}
+
+		let secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
 		Foreign::get_block(
 			self,
+			&secp,
 			height,
 			parsed_hash,
 			commit,
@@ -1249,7 +1253,8 @@ where
 		max: u64,
 		include_proof: Option<bool>,
 	) -> Result<BlockListing, Error> {
-		Foreign::get_blocks(self, start_height, end_height, max, include_proof)
+		let secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
+		Foreign::get_blocks(self, &secp, start_height, end_height, max, include_proof)
 	}
 
 	fn get_version(&self) -> Result<Version, Error> {
@@ -1277,8 +1282,10 @@ where
 		include_proof: Option<bool>,
 		include_merkle_proof: Option<bool>,
 	) -> Result<Vec<OutputPrintable>, Error> {
+		let secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
 		Foreign::get_outputs(
 			self,
+			&secp,
 			commits,
 			start_height,
 			end_height,
@@ -1294,7 +1301,8 @@ where
 		max: u64,
 		include_proof: Option<bool>,
 	) -> Result<OutputListing, Error> {
-		Foreign::get_unspent_outputs(self, start_index, end_index, max, include_proof)
+		let secp = Secp256k1::with_caps(ContextFlag::VerifyOnly)?;
+		Foreign::get_unspent_outputs(self, &secp, start_index, end_index, max, include_proof)
 	}
 
 	fn get_pmmr_indices(
@@ -1357,7 +1365,8 @@ where
 		Foreign::get_unconfirmed_transactions(self)
 	}
 	fn push_transaction(&self, tx: Transaction, fluff: Option<bool>) -> Result<(), Error> {
-		Foreign::push_transaction(self, tx, fluff, w(&self.chain)?.secp())
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+		Foreign::push_transaction(self, tx, fluff, &mut secp)
 	}
 	fn get_libp2p_peers(&self) -> Result<Libp2pPeers, Error> {
 		#[cfg(feature = "libp2p")]

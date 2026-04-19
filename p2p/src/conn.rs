@@ -30,6 +30,7 @@ use mwc_core::ser::ProtocolVersion;
 use mwc_crates::crossbeam;
 use mwc_crates::crossbeam::channel::{RecvTimeoutError, TryRecvError};
 use mwc_crates::log::{debug, error, info, trace};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_util::RateCounter;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -47,7 +48,7 @@ const CHANNEL_TIMEOUT: Duration = Duration::from_millis(1000);
 /// A trait to be implemented in order to receive messages from the
 /// connection. Allows providing an optional response.
 pub trait MessageHandler: Send + 'static {
-	fn consume(&self, message: Message) -> Result<Consumed, Error>;
+	fn consume(&self, secp: &mut Secp256k1, message: Message) -> Result<Consumed, Error>;
 }
 
 // Macro to simplify the boilerplate around I/O and Mwc error handling
@@ -275,6 +276,18 @@ where
 		.spawn(move || {
 			debug!("Started peer_read thread for {}", peer_name1);
 			let mut codec = Codec::new(version, context_id, reader);
+
+			let mut secp = match Secp256k1::with_caps(ContextFlag::Commit) {
+				Ok(s) => s,
+				Err(e) => {
+					error!(
+						"peer_read for {} failed to start. Unable create secp concext, {}",
+						peer_name1, e
+					);
+					return;
+				}
+			};
+
 			loop {
 				// check the close channel
 				if reader_stopped.load(Ordering::Relaxed) {
@@ -339,8 +352,12 @@ where
 				};
 
 				//debug!("IN_{} {}: {:?}", counter, peer_addr, message);
-				let consumed = try_break!(handler.consume(message), "handler.consume", peer_name1)
-					.unwrap_or(Consumed::None);
+				let consumed = try_break!(
+					handler.consume(&mut secp, message),
+					"handler.consume",
+					peer_name1
+				)
+				.unwrap_or(Consumed::None);
 				//debug!("OUT_{} {}: {:?}", counter, peer_addr, consumed);
 				match consumed {
 					Consumed::Response(resp_msg) => {

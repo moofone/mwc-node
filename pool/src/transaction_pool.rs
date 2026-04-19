@@ -92,7 +92,7 @@ where
 		entry: &PoolEntry,
 		header: &BlockHeader,
 		extra_tx: Option<Transaction>,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), PoolError> {
 		self.stempool
 			.add_to_pool(entry.clone(), extra_tx, header, secp)
@@ -127,7 +127,7 @@ where
 		&mut self,
 		entry: &PoolEntry,
 		header: &BlockHeader,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), PoolError> {
 		self.txpool.add_to_pool(entry.clone(), None, header, secp)?;
 
@@ -165,7 +165,7 @@ where
 		tx: Transaction,
 		stem: bool,
 		header: &BlockHeader,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), PoolError> {
 		// Quick check for duplicate txs.
 		// Our stempool is private and we do not want to reveal anything about the txs contained.
@@ -285,7 +285,7 @@ where
 		entry: PoolEntry,
 		spent_pool: &[OutputIdentifier],
 		spent_utxo: &[OutputIdentifier],
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<PoolEntry, PoolError> {
 		let tx = entry.tx;
 		debug!(
@@ -312,7 +312,7 @@ where
 	// Evict a transaction from the txpool.
 	// Uses bucket logic to identify the "last" transaction.
 	// No other tx depends on it and it has low fee_rate
-	pub fn evict_from_txpool(&mut self, secp: &Secp256k1) {
+	pub fn evict_from_txpool(&mut self, secp: &mut Secp256k1) {
 		self.txpool.evict_transaction(secp)
 	}
 
@@ -333,7 +333,7 @@ where
 	pub fn reconcile_reorg_cache(
 		&mut self,
 		header: &BlockHeader,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), PoolError> {
 		let entries = self
 			.reorg_cache
@@ -359,7 +359,11 @@ where
 
 	/// Reconcile the transaction pool (both txpool and stempool) against the
 	/// provided block.
-	pub fn reconcile_block(&mut self, block: &Block, secp: &Secp256k1) -> Result<(), PoolError> {
+	pub fn reconcile_block(
+		&mut self,
+		block: &Block,
+		secp: &mut Secp256k1,
+	) -> Result<(), PoolError> {
 		if log_enabled!(Level::Debug) {
 			debug!("reconcile_block Started for block {:?}", block);
 
@@ -457,7 +461,7 @@ where
 	/// block from them.
 	pub fn prepare_mineable_transactions(
 		&self,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<Vec<Transaction>, PoolError> {
 		self.txpool
 			.prepare_mineable_transactions(self.config.mineable_max_weight, secp)

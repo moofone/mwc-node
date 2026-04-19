@@ -20,7 +20,6 @@ crossbeam_utils = { package = "crossbeam-utils", version = "0.8" }
 dirs = "6.0"
 env_logger = "0.11"
 lazy_static = "1.5"
-libc = "0.2"
 log = "0.4"
 log4rs = { version = "1.4", features = ["rolling_file_appender", "compound_policy", "size_trigger", "fixed_window_roller", "gzip"] }
 regex = "1.12"
@@ -62,8 +61,8 @@ tokio_util = { package = "tokio-util", version = "0.7", features = ["io"] }
 url = "2.5"
 
 # HTTP / RPC clients and servers layered on the async/TLS stack.
-easy_jsonrpc_mwc = { package = "easy-jsonrpc-mwc", git = "https://github.com/mwcproject/easy-jsonrpc-mwc.git", branch = "audit"}
-#easy_jsonrpc_mwc = { package = "easy-jsonrpc-mwc", version = "0.5.7" }
+#easy_jsonrpc_mwc = { package = "easy-jsonrpc-mwc", git = "https://github.com/mwcproject/easy-jsonrpc-mwc.git", branch = "audit"}
+easy_jsonrpc_mwc = { package = "easy-jsonrpc-mwc", path = "../../easy-jsonrpc-mwc"}
 reqwest = { version = "0.13", default-features = false, features = ["http2", "system-proxy", "default-tls", "rustls", "socks", "blocking", "json", "form"] }
 ureq = "3"
 
@@ -88,8 +87,6 @@ bigdecimal = "0.4"
 bitstream_io = { package = "bitstream-io", version = "4.9" }
 chrono = { version = "0.4", features = ["serde"] }
 enum_primitive = "0.1"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 shlex = "1.3.0"
 smaz = "0.1"
 toml = "1.0"
@@ -108,7 +105,8 @@ zip = { version = "8", default-features = false, features = ["deflate"] }
 
 # Secp256k1
 #secp256k1zkp = { package = "mwc_secp256k1zkp", git = "https://github.com/mwcproject/rust-secp256k1-zkp", version = "0.8.0", tag = "0.8.0", features = ["bullet-proof-sizing"] }
-secp256k1zkp = { package = "mwc_secp256k1zkp", git = "https://github.com/mwcproject/rust-secp256k1-zkp", branch = "audit", features = ["bullet-proof-sizing"]}
+#secp256k1zkp = { package = "mwc_secp256k1zkp", git = "https://github.com/mwcproject/rust-secp256k1-zkp", branch = "audit", features = ["bullet-proof-sizing"]}
+secp256k1zkp = { package = "mwc_secp256k1zkp", path = "../../rust-secp256k1-zkp", features = ["bullet-proof-sizing"]}
 # Dalek based encryption
 ed25519_dalek = { package = "ed25519-dalek", version = "2" }
 x25519_dalek = { package = "x25519-dalek", version = "2" }
@@ -127,13 +125,11 @@ hex = "0.4"
 hmac = "0.12"
 pbkdf2 = "0.12"
 # Note!!! Update rand version with mwc_secp256k1zkp and easy_jsonrpc_mwc
-rand = "0.10"
 ring = "0.17"
 subtle = "2"
 ripemd = "0.1"
 signature = "2.2"
 siphasher = "1.0"
-zeroize = { version = "1.8", features = ["zeroize_derive"] }
 
 # Numeric, caching, and system-introspection utilities used throughout the node.
 lru = "0.16"

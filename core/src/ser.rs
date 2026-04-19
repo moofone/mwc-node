@@ -32,8 +32,8 @@ use mwc_crates::secp::constants::{
 };
 use mwc_crates::secp::key::PublicKey;
 use mwc_crates::secp::pedersen::{Commitment, RangeProof};
-use mwc_crates::secp::Signature;
-use mwc_crates::secp::{ContextFlag, Secp256k1};
+use mwc_crates::secp::AggSigSignature;
+use mwc_crates::secp::Secp256k1;
 use mwc_crates::serde::{self, Deserialize, Serialize};
 use std::fmt::{self, Debug};
 use std::io::{self, Read, Write};
@@ -847,16 +847,17 @@ impl PMMRable for RangeProof {
 	}
 }
 
-impl Readable for Signature {
-	fn read<R: Reader>(reader: &mut R) -> Result<Signature, Error> {
+impl Readable for AggSigSignature {
+	fn read<R: Reader>(reader: &mut R) -> Result<AggSigSignature, Error> {
 		let a = reader.read_fixed_bytes(AGG_SIGNATURE_SIZE)?;
+		let secp = Secp256k1::without_caps()?;
 		let mut c = [0; AGG_SIGNATURE_SIZE];
 		c[..AGG_SIGNATURE_SIZE].clone_from_slice(&a[..AGG_SIGNATURE_SIZE]);
-		Ok(Signature::from_raw_data(&c)?)
+		Ok(AggSigSignature::from_raw_data(&secp, &c)?)
 	}
 }
 
-impl Writeable for Signature {
+impl Writeable for AggSigSignature {
 	fn write<W: Writer>(&self, writer: &mut W) -> Result<(), Error> {
 		writer.write_fixed_bytes(self)
 	}
@@ -865,8 +866,8 @@ impl Writeable for Signature {
 impl Writeable for PublicKey {
 	// Write the public key in compressed form
 	fn write<W: Writer>(&self, writer: &mut W) -> Result<(), Error> {
-		let secp = Secp256k1::with_caps(ContextFlag::None);
-		writer.write_fixed_bytes(self.serialize_vec(&secp, true))?;
+		let secp = Secp256k1::without_caps()?;
+		writer.write_fixed_bytes(self.serialize_vec(&secp, true)?)?;
 		Ok(())
 	}
 }
@@ -875,7 +876,7 @@ impl Readable for PublicKey {
 	// Read the public key in compressed form
 	fn read<R: Reader>(reader: &mut R) -> Result<Self, Error> {
 		let buf = reader.read_fixed_bytes(COMPRESSED_PUBLIC_KEY_SIZE)?;
-		let secp = Secp256k1::with_caps(ContextFlag::None);
+		let secp = Secp256k1::without_caps()?;
 		let pk = PublicKey::from_slice(&secp, &buf)
 			.map_err(|e| Error::CorruptedData(format!("Unable to read public key, {}", e)))?;
 		Ok(pk)

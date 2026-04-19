@@ -23,6 +23,7 @@ use mwc_crates::chrono::{DateTime, Utc};
 use mwc_crates::log::{debug, error, info, warn};
 use mwc_crates::rand;
 use mwc_crates::rand::prelude::*;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_p2p::Capabilities;
 use mwc_p2p::{Peer, PeerAddr, Peers};
 use std::cmp;
@@ -191,7 +192,12 @@ impl BodySync {
 			match self.chain.get_orphan(&next_block_hash) {
 				Some(orph) => {
 					debug!("There is stuck orphan is found, let's kick it...");
-					if self.chain.process_block(orph.block, orph.opts).is_ok() {
+					let mut secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+					if self
+						.chain
+						.process_block(&mut secp, orph.block, orph.opts)
+						.is_ok()
+					{
 						debug!("push stuck orphan was successful. Should be able continue to go forward now");
 						fork_point = self.chain.fork_point()?;
 					}

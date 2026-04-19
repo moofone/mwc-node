@@ -37,7 +37,7 @@ use mwc_core::pow::Difficulty;
 use mwc_crates::log::{debug, trace};
 use mwc_crates::rand;
 use mwc_crates::secp::pedersen::RangeProof;
-use mwc_crates::secp::{ContextFlag, Secp256k1, SecretKey};
+use mwc_crates::secp::{Secp256k1, SecretKey};
 use mwc_crates::tokio;
 use mwc_crates::tokio::net::TcpStream;
 use mwc_crates::tokio::time::Duration;
@@ -242,8 +242,8 @@ impl Server {
 					buf
 				} else {
 					// generate a new key, save it in the file for the reuse
-					let secp = Secp256k1::with_caps(ContextFlag::None);
-					let sec_key = SecretKey::new(&secp, &mut rand::rng());
+					let secp = Secp256k1::without_caps()?;
+					let sec_key = SecretKey::new(&secp, &mut rand::rng())?;
 
 					// It is how Arti want as constract the keys. Our goal is to extract 32b of secret following 32b of hash.
 					// It is what to_secret_key_bytes does.
@@ -623,6 +623,7 @@ impl ChainAdapter for DummyAdapter {
 	}
 	fn transaction_received(
 		&self,
+		_secp: &mut Secp256k1,
 		_: core::Transaction,
 		_stem: bool,
 	) -> Result<bool, mwc_chain::Error> {
@@ -630,6 +631,7 @@ impl ChainAdapter for DummyAdapter {
 	}
 	fn compact_block_received(
 		&self,
+		_secp: &mut Secp256k1,
 		_cb: core::CompactBlock,
 		_peer_info: &PeerInfo,
 	) -> Result<bool, mwc_chain::Error> {
@@ -644,6 +646,7 @@ impl ChainAdapter for DummyAdapter {
 	}
 	fn block_received(
 		&self,
+		_secp: &mut Secp256k1,
 		_: core::Block,
 		_: &PeerInfo,
 		_: mwc_chain::Options,
@@ -666,10 +669,10 @@ impl ChainAdapter for DummyAdapter {
 	fn locate_headers(&self, _: &[Hash]) -> Result<Vec<core::BlockHeader>, mwc_chain::Error> {
 		Ok(vec![])
 	}
-	fn get_block(&self, _: Hash, _: &PeerInfo) -> Option<core::Block> {
+	fn get_block(&self, _secp: &Secp256k1, _: Hash, _: &PeerInfo) -> Option<core::Block> {
 		None
 	}
-	fn txhashset_read(&self, _h: Hash) -> Option<TxHashSetRead> {
+	fn txhashset_read(&self, _secp: &Secp256k1, _h: Hash) -> Option<TxHashSetRead> {
 		unimplemented!()
 	}
 

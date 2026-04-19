@@ -41,7 +41,7 @@ use crate::mnemonic;
 use mwc_crates::byteorder::{BigEndian, ByteOrder, ReadBytesExt};
 use mwc_crates::secp;
 use mwc_crates::secp::key::{PublicKey, SecretKey};
-use mwc_crates::secp::{ContextFlag, Secp256k1};
+use mwc_crates::secp::Secp256k1;
 
 use mwc_crates::digest::Digest;
 use mwc_crates::hmac::{Hmac, Mac};
@@ -380,8 +380,8 @@ impl ExtendedPrivKey {
 			ChildNumber::Normal { .. } => {
 				// Non-hardened key: compute public data and use that
 				hasher.append_sha512(
-					&PublicKey::from_secret_key(secp, &self.secret_key)?.serialize_vec(secp, true)
-						[..],
+					&PublicKey::from_secret_key(secp, &self.secret_key)?
+						.serialize_vec(secp, true)?[..],
 				);
 			}
 			ChildNumber::Hardened { .. } => {
@@ -401,7 +401,7 @@ impl ExtendedPrivKey {
 		Ok(ExtendedPrivKey {
 			network: self.network,
 			depth: self.depth + 1,
-			parent_fingerprint: self.fingerprint(hasher)?,
+			parent_fingerprint: self.fingerprint(secp, hasher)?,
 			child_number: i,
 			secret_key: sk,
 			chain_code: ChainCode::from(&result[32..]),
@@ -409,26 +409,25 @@ impl ExtendedPrivKey {
 	}
 
 	/// Returns the HASH160 of the chaincode
-	pub fn identifier<H>(&self, hasher: &mut H) -> Result<[u8; 20], Error>
+	pub fn identifier<H>(&self, secp: &Secp256k1, hasher: &mut H) -> Result<[u8; 20], Error>
 	where
 		H: BIP32Hasher,
 	{
-		let secp = Secp256k1::with_caps(ContextFlag::SignOnly);
 		// Compute extended public key
 		let pk: ExtendedPubKey = ExtendedPubKey::from_private::<H>(&secp, self, hasher)?;
 		// Do SHA256 of just the ECDSA pubkey
-		let sha2_res = hasher.sha_256(&pk.public_key.serialize_vec(&secp, true)[..]);
+		let sha2_res = hasher.sha_256(&pk.public_key.serialize_vec(&secp, true)?[..]);
 		// do RIPEMD160
 		let res = hasher.ripemd_160(&sha2_res);
 		Ok(res)
 	}
 
 	/// Returns the first four bytes of the identifier
-	pub fn fingerprint<H>(&self, hasher: &mut H) -> Result<Fingerprint, Error>
+	pub fn fingerprint<H>(&self, secp: &Secp256k1, hasher: &mut H) -> Result<Fingerprint, Error>
 	where
 		H: BIP32Hasher,
 	{
-		Ok(Fingerprint::from(&self.identifier(hasher)?[0..4]))
+		Ok(Fingerprint::from(&self.identifier(secp, hasher)?[0..4]))
 	}
 }
 
@@ -486,7 +485,7 @@ impl ExtendedPubKey {
 			ChildNumber::Hardened { .. } => Err(Error::CannotDeriveFromHardenedKey),
 			ChildNumber::Normal { index: n } => {
 				hasher.init_sha512(&self.chain_code[..])?;
-				hasher.append_sha512(&self.public_key.serialize_vec(secp, true)[..]);
+				hasher.append_sha512(&self.public_key.serialize_vec(secp, true)?[..]);
 				let mut be_n = [0; 4];
 				BigEndian::write_u32(&mut be_n, n);
 				hasher.append_sha512(&be_n);
@@ -517,7 +516,7 @@ impl ExtendedPubKey {
 		Ok(ExtendedPubKey {
 			network: self.network,
 			depth: self.depth + 1,
-			parent_fingerprint: self.fingerprint(secp, hasher),
+			parent_fingerprint: self.fingerprint(secp, hasher)?,
 			child_number: i,
 			public_key: pk,
 			chain_code: chain_code,
@@ -525,22 +524,22 @@ impl ExtendedPubKey {
 	}
 
 	/// Returns the HASH160 of the chaincode
-	pub fn identifier<H>(&self, secp: &Secp256k1, hasher: &mut H) -> [u8; 20]
+	pub fn identifier<H>(&self, secp: &Secp256k1, hasher: &mut H) -> Result<[u8; 20], Error>
 	where
 		H: BIP32Hasher,
 	{
 		// Do SHA256 of just the ECDSA pubkey
-		let sha2_res = hasher.sha_256(&self.public_key.serialize_vec(secp, true)[..]);
+		let sha2_res = hasher.sha_256(&self.public_key.serialize_vec(secp, true)?[..]);
 		// do RIPEMD160
-		hasher.ripemd_160(&sha2_res)
+		Ok(hasher.ripemd_160(&sha2_res))
 	}
 
 	/// Returns the first four bytes of the identifier
-	pub fn fingerprint<H>(&self, secp: &Secp256k1, hasher: &mut H) -> Fingerprint
+	pub fn fingerprint<H>(&self, secp: &Secp256k1, hasher: &mut H) -> Result<Fingerprint, Error>
 	where
 		H: BIP32Hasher,
 	{
-		Fingerprint::from(&self.identifier(secp, hasher)[0..4])
+		Ok(Fingerprint::from(&self.identifier(secp, hasher)?[0..4]))
 	}
 }
 
@@ -564,7 +563,8 @@ impl FromStr for ExtendedPrivKey {
 	type Err = base58::Error;
 
 	fn from_str(inp: &str) -> Result<ExtendedPrivKey, base58::Error> {
-		let s = Secp256k1::without_caps();
+		let s = Secp256k1::without_caps()
+			.map_err(|e| base58::Error::Other(format!("Unable create secp instance, {}", e)))?;
 		let data = base58::from_check(inp)?;
 
 		if data.len() != 78 {
@@ -593,17 +593,25 @@ impl FromStr for ExtendedPrivKey {
 
 impl fmt::Display for ExtendedPubKey {
 	fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
-		let secp = Secp256k1::without_caps();
-		let mut ret = [0; 78];
-		ret[0..4].copy_from_slice(&self.network[0..4]);
-		ret[4] = self.depth as u8;
-		ret[5..9].copy_from_slice(&self.parent_fingerprint[..]);
+		if let Ok(secp) = Secp256k1::without_caps() {
+			let mut ret = [0; 78];
+			ret[0..4].copy_from_slice(&self.network[0..4]);
+			ret[4] = self.depth as u8;
+			ret[5..9].copy_from_slice(&self.parent_fingerprint[..]);
 
-		BigEndian::write_u32(&mut ret[9..13], u32::from(self.child_number));
+			BigEndian::write_u32(&mut ret[9..13], u32::from(self.child_number));
 
-		ret[13..45].copy_from_slice(&self.chain_code[..]);
-		ret[45..78].copy_from_slice(&self.public_key.serialize_vec(&secp, true)[..]);
-		fmt.write_str(&base58::check_encode_slice(&ret[..]))
+			ret[13..45].copy_from_slice(&self.chain_code[..]);
+
+			if let Ok(pk) = self.public_key.serialize_vec(&secp, true) {
+				ret[45..78].copy_from_slice(&pk[..]);
+				fmt.write_str(&base58::check_encode_slice(&ret[..]))
+			} else {
+				write!(fmt, "<invalid PublicKey>")
+			}
+		} else {
+			write!(fmt, "<unable create secp>")
+		}
 	}
 }
 
@@ -611,7 +619,8 @@ impl FromStr for ExtendedPubKey {
 	type Err = base58::Error;
 
 	fn from_str(inp: &str) -> Result<ExtendedPubKey, base58::Error> {
-		let s = Secp256k1::without_caps();
+		let s = Secp256k1::without_caps()
+			.map_err(|e| base58::Error::Other(format!("Unable create secp instance, {}", e)))?;
 		let data = base58::from_check(inp)?;
 
 		if data.len() != 78 {
@@ -774,7 +783,7 @@ mod tests {
 
 	#[test]
 	fn test_vector_1() {
-		let secp = Secp256k1::new();
+		let secp = Secp256k1::new().unwrap();
 		let seed = from_hex("000102030405060708090a0b0c0d0e0f").unwrap();
 
 		// m
@@ -810,7 +819,7 @@ mod tests {
 
 	#[test]
 	fn test_vector_2() {
-		let secp = Secp256k1::new();
+		let secp = Secp256k1::new().unwrap();
 		let seed = from_hex("fffcf9f6f3f0edeae7e4e1dedbd8d5d2cfccc9c6c3c0bdbab7b4b1aeaba8a5a29f9c999693908d8a8784817e7b7875726f6c696663605d5a5754514e4b484542").unwrap();
 
 		// m
@@ -846,7 +855,7 @@ mod tests {
 
 	#[test]
 	fn test_vector_3() {
-		let secp = Secp256k1::new();
+		let secp = Secp256k1::new().unwrap();
 		let seed = from_hex("4b381541583be4423346c643850da4b320e46a87ae3d2a4e6da11eba819cd4acba45d239319ac14f863b8d5ab5a0d0c64d2e8a1e7d1457df2e5a3c51c73235be").unwrap();
 
 		// m

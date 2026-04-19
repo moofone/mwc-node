@@ -125,7 +125,7 @@ where
 	pub fn prepare_mineable_transactions(
 		&self,
 		max_weight: u64,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<Vec<Transaction>, PoolError> {
 		let weighting = Weighting::AsLimitedTransaction(max_weight);
 
@@ -155,7 +155,7 @@ where
 	pub fn all_transactions_aggregate(
 		&self,
 		extra_tx: Option<Transaction>,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<Option<Transaction>, PoolError> {
 		let mut txs = self.all_transactions();
 		if txs.is_empty() {
@@ -180,7 +180,7 @@ where
 		entry: PoolEntry,
 		extra_tx: Option<Transaction>,
 		header: &BlockHeader,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), PoolError> {
 		// Combine all the txs from the pool with any extra txs provided.
 		let mut txs = self.all_transactions();
@@ -233,7 +233,7 @@ where
 		tx: &Transaction,
 		header: &BlockHeader,
 		weighting: Weighting,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<BlockSums, PoolError> {
 		// Validate the tx, conditionally checking against weight limits,
 		// based on weight verification type.
@@ -254,7 +254,7 @@ where
 		extra_tx: Option<Transaction>,
 		header: &BlockHeader,
 		weighting: Weighting,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<Vec<Transaction>, PoolError> {
 		let mut valid_txs = vec![];
 
@@ -287,7 +287,7 @@ where
 		&self,
 		tx: &Transaction,
 		extra_tx: Option<Transaction>,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(Vec<OutputIdentifier>, Vec<OutputIdentifier>), PoolError> {
 		let mut inputs: Vec<_> = tx.inputs().into();
 
@@ -342,7 +342,7 @@ where
 		&mut self,
 		extra_tx: Option<Transaction>,
 		header: &BlockHeader,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), PoolError> {
 		let existing_entries = self.entries.clone();
 		self.entries.clear();
@@ -355,7 +355,7 @@ where
 	// Use our bucket logic to identify the best transaction for eviction and evict it.
 	// We want to avoid evicting a transaction where another transaction depends on it.
 	// We want to evict a transaction with low fee_rate.
-	pub fn evict_transaction(&mut self, secp: &Secp256k1) {
+	pub fn evict_transaction(&mut self, secp: &mut Secp256k1) {
 		if let Some(evictable_transaction) =
 			self.bucket_transactions(Weighting::NoLimit, secp).last()
 		{
@@ -370,7 +370,7 @@ where
 	/// containing the tx it depends on.
 	/// Sorting the buckets by fee_rate will therefore preserve dependency ordering,
 	/// maximizing both cut-through and overall fees.
-	fn bucket_transactions(&self, weighting: Weighting, secp: &Secp256k1) -> Vec<Transaction> {
+	fn bucket_transactions(&self, weighting: Weighting, secp: &mut Secp256k1) -> Vec<Transaction> {
 		let mut tx_buckets: Vec<Bucket> = Vec::new();
 		let mut output_commits = HashMap::new();
 		let mut rejected = HashSet::new();
@@ -540,7 +540,7 @@ impl Bucket {
 		context_id: u32,
 		new_tx: Transaction,
 		weighting: Weighting,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<Bucket, PoolError> {
 		let mut raw_txs = self.raw_txs.clone();
 		raw_txs.push(new_tx);

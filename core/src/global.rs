@@ -29,6 +29,7 @@ use crate::genesis;
 use crate::pow::{self, new_cuckarood_ctx, new_cuckatoo_ctx, PoWContext, Proof};
 use crate::ser::ProtocolVersion;
 use mwc_crates::lazy_static::lazy_static;
+use mwc_crates::secp::Secp256k1;
 use mwc_crates::serde::{self, Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -255,10 +256,10 @@ pub fn get_chain_type(context_id: u32) -> ChainTypes {
 }
 
 /// Return genesis block for the active chain type
-pub fn get_genesis_block(context_id: u32) -> Block {
+pub fn get_genesis_block(secp: &Secp256k1, context_id: u32) -> Block {
 	match get_chain_type(context_id) {
-		ChainTypes::Mainnet => genesis::genesis_main(context_id),
-		ChainTypes::Floonet => genesis::genesis_floo(context_id),
+		ChainTypes::Mainnet => genesis::genesis_main(secp, context_id),
+		ChainTypes::Floonet => genesis::genesis_floo(secp, context_id),
 		_ => genesis::genesis_dev(context_id),
 	}
 }
@@ -704,12 +705,14 @@ mod test {
 	#[test]
 	fn floonet_header_len() {
 		set_local_chain_type(ChainTypes::Floonet);
-		test_header_len(genesis_floo(0));
+		let secp = Secp256k1::without_caps().unwrap();
+		test_header_len(genesis_floo(&secp, 0));
 	}
 
 	#[test]
 	fn mainnet_header_len() {
 		set_local_chain_type(ChainTypes::Mainnet);
-		test_header_len(genesis_main(0));
+		let secp = Secp256k1::without_caps().unwrap();
+		test_header_len(genesis_main(&secp, 0));
 	}
 }

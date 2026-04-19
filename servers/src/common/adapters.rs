@@ -42,7 +42,7 @@ use mwc_crates::chrono::prelude::*;
 use mwc_crates::chrono::Duration;
 use mwc_crates::log::{debug, error, info, warn};
 use mwc_crates::secp::pedersen::RangeProof;
-use mwc_crates::secp::{ContextFlag, Secp256k1};
+use mwc_crates::secp::Secp256k1;
 use mwc_p2p;
 use mwc_p2p::types::PeerInfo;
 use mwc_p2p::PeerAddr;
@@ -157,6 +157,7 @@ where
 
 	fn transaction_received(
 		&self,
+		secp: &mut Secp256k1,
 		tx: core::Transaction,
 		stem: bool,
 	) -> Result<bool, mwc_chain::Error> {
@@ -186,7 +187,7 @@ where
 		}
 
 		let mut tx_pool = self.tx_pool.write().unwrap_or_else(|e| e.into_inner());
-		match tx_pool.add_to_pool(source, tx, stem, &header, chain.secp()) {
+		match tx_pool.add_to_pool(source, tx, stem, &header, secp) {
 			Ok(_) => {
 				self.processed_transactions.contains(&tx_hash, true);
 				Ok(true)
@@ -200,6 +201,7 @@ where
 
 	fn block_received(
 		&self,
+		secp: &mut Secp256k1,
 		b: core::Block,
 		peer_info: &PeerInfo,
 		opts: Options,
@@ -235,11 +237,12 @@ where
 			b.kernels().len(),
 			b.header.prev_hash,
 		);
-		self.process_block(b, peer_info, opts)
+		self.process_block(secp, b, peer_info, opts)
 	}
 
 	fn compact_block_received(
 		&self,
+		secp: &mut Secp256k1,
 		cb: CompactBlock,
 		peer_info: &PeerInfo,
 	) -> Result<bool, mwc_chain::Error> {
@@ -280,7 +283,7 @@ where
 							hook.on_block_received(&block, &peer_info.addr);
 						}
 					}
-					self.process_block(block, peer_info, Options::NONE)
+					self.process_block(secp, block, peer_info, Options::NONE)
 				}
 				Err(e) => {
 					debug!("Invalid hydrated block {}: {:?}", cb_hash, e);
@@ -337,7 +340,7 @@ where
 
 			if let Ok(prev) = chain.get_previous_header(&cb.header) {
 				if block
-					.validate(self.context_id, &prev.total_kernel_offset, chain.secp())
+					.validate(self.context_id, &prev.total_kernel_offset, secp)
 					.is_ok()
 				{
 					debug!(
@@ -346,7 +349,7 @@ where
 						block.header.height,
 						block.inputs().version_str(),
 					);
-					self.process_block(block, peer_info, Options::NONE)
+					self.process_block(secp, block, peer_info, Options::NONE)
 				} else if self.sync_state.status() == SyncStatus::NoSync {
 					debug!("adapter: block invalid after hydration, requesting full block");
 					self.sync_manager.add_block_request(
@@ -511,12 +514,12 @@ where
 
 	/// Gets a full block by its hash.
 	/// Will convert to v2 compatibility based on peer protocol version.
-	fn get_block(&self, h: Hash, peer_info: &PeerInfo) -> Option<core::Block> {
+	fn get_block(&self, secp: &Secp256k1, h: Hash, peer_info: &PeerInfo) -> Option<core::Block> {
 		if let Ok(chain) = self.chain() {
 			return chain
 				.get_block(&h)
 				.map(|b| match peer_info.version.value() {
-					0..=2 => chain.convert_block_v2(b).ok(),
+					0..=2 => chain.convert_block_v2(secp, b).ok(),
 					3..=ProtocolVersion::MAX => Some(b),
 				})
 				.unwrap_or(None);
@@ -527,9 +530,9 @@ where
 	/// Provides a reading view into the current txhashset state as well as
 	/// the required indexes for a consumer to rewind to a consistent state
 	/// at the provided block hash.
-	fn txhashset_read(&self, h: Hash) -> Option<mwc_p2p::TxHashSetRead> {
+	fn txhashset_read(&self, secp: &Secp256k1, h: Hash) -> Option<mwc_p2p::TxHashSetRead> {
 		if let Ok(chain) = self.chain() {
-			match chain.txhashset_read(h.clone()) {
+			match chain.txhashset_read(secp, h.clone()) {
 				Ok((out_index, kernel_index, read)) => {
 					return Some(mwc_p2p::TxHashSetRead {
 						output_index: out_index,
@@ -903,6 +906,7 @@ where
 	// remembering to reset the head if we have a bad block
 	fn process_block(
 		&self,
+		secp: &mut Secp256k1,
 		b: core::Block,
 		peer_info: &PeerInfo,
 		opts: Options,
@@ -926,9 +930,9 @@ where
 		let bhash = b
 			.hash()
 			.map_err(|e| mwc_chain::Error::Other(format!("Header hash build error, {}", e)))?;
-		match chain.process_block(b.clone(), opts) {
+		match chain.process_block(secp, b.clone(), opts) {
 			Ok(_) => {
-				self.validate_chain(&bhash);
+				self.validate_chain(secp, &bhash);
 				//self.check_compact();  Currently Sync process does that. No needs, also we don't want collision to happens
 				self.sync_manager
 					.recieve_block_reporting(true, &peer_info.addr, b, opts, &peers);
@@ -936,7 +940,7 @@ where
 			}
 			Err(ref e) if e.is_bad_data() => {
 				warn!("process_block: block {} from peer {} is bad. Block is rejected, peer is banned. Error: {}", bhash, peer_info.addr, e);
-				self.validate_chain(&bhash);
+				self.validate_chain(secp, &bhash);
 				self.sync_manager
 					.recieve_block_reporting(false, &peer_info.addr, b, opts, &peers);
 				Ok(false)
@@ -988,7 +992,7 @@ where
 		}
 	}
 
-	fn validate_chain(&self, bhash: &Hash) {
+	fn validate_chain(&self, secp: &Secp256k1, bhash: &Hash) {
 		// If we are running in "validate the full chain every block" then
 		// panic here if validation fails for any reason.
 		// We are out of consensus at this point and want to track the problem
@@ -1012,7 +1016,7 @@ where
 			);
 
 			chain
-				.validate(true)
+				.validate(secp, true)
 				.expect("chain validation failed, hard stop");
 
 			debug!(
@@ -1113,7 +1117,6 @@ where
 	tx_pool: Arc<RwLock<mwc_pool::TransactionPool<B, P>>>,
 	peers: OneTime<Weak<mwc_p2p::Peers>>,
 	hooks: Vec<Box<dyn ChainEvents + Send + Sync>>,
-	secp: Secp256k1,
 }
 
 impl<B, P> ChainAdapter for ChainToPoolAndNetAdapter<B, P>
@@ -1121,7 +1124,13 @@ where
 	B: BlockChain,
 	P: PoolAdapter,
 {
-	fn block_accepted(&self, b: &core::Block, status: BlockStatus, opts: Options) {
+	fn block_accepted(
+		&self,
+		secp: &mut Secp256k1,
+		b: &core::Block,
+		status: BlockStatus,
+		opts: Options,
+	) {
 		// Trigger all registered "on_block_accepted" hooks (logging and webhooks).
 		for hook in &self.hooks {
 			hook.on_block_accepted(b, status);
@@ -1157,7 +1166,7 @@ where
 		if status.is_next() || status.is_reorg() {
 			let mut tx_pool = self.tx_pool.write().unwrap_or_else(|e| e.into_inner());
 
-			let _ = tx_pool.reconcile_block(b, &self.secp);
+			let _ = tx_pool.reconcile_block(b, secp);
 
 			// First "age out" any old txs in the reorg_cache.
 			let cutoff = Utc::now() - Duration::minutes(tx_pool.config.reorg_cache_timeout);
@@ -1169,7 +1178,7 @@ where
 				.tx_pool
 				.write()
 				.unwrap_or_else(|e| e.into_inner())
-				.reconcile_reorg_cache(&b.header, &self.secp);
+				.reconcile_reorg_cache(&b.header, secp);
 		}
 	}
 }
@@ -1188,7 +1197,6 @@ where
 			tx_pool,
 			peers: OneTime::new(),
 			hooks: hooks,
-			secp: Secp256k1::with_caps(ContextFlag::Commit),
 		}
 	}
 

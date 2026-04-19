@@ -27,21 +27,20 @@ use crate::types::{
 use mwc_crates::secp;
 use mwc_crates::secp::key::{PublicKey, SecretKey};
 use mwc_crates::secp::pedersen::Commitment;
-use mwc_crates::secp::{Message, Secp256k1, Signature};
+use mwc_crates::secp::{EcdsaSignature, Message, Secp256k1};
 
 #[derive(Clone, Debug)]
 pub struct ExtKeychain {
-	secp: Secp256k1,
 	pub master: ExtendedPrivKey,
 	hasher: BIP32MwcHasher,
 }
 
 impl ExtKeychain {
-	pub fn pub_root_key(&mut self) -> Result<ExtendedPubKey, Error> {
+	pub fn pub_root_key(&mut self, secp: &Secp256k1) -> Result<ExtendedPubKey, Error> {
 		Ok(
-			ExtendedPubKey::from_private(&self.secp, &self.master, &mut self.hasher).map_err(
-				|e| Error::GenericError(format!("Unable to build ExtendedPubKey, {}", e)),
-			)?,
+			ExtendedPubKey::from_private(secp, &self.master, &mut self.hasher).map_err(|e| {
+				Error::GenericError(format!("Unable to build ExtendedPubKey, {}", e))
+			})?,
 		)
 	}
 
@@ -51,24 +50,25 @@ impl ExtKeychain {
 }
 
 impl Keychain for ExtKeychain {
-	fn from_seed(seed: &[u8], is_floo: bool) -> Result<ExtKeychain, Error> {
+	fn from_seed(secp: &Secp256k1, seed: &[u8], is_floo: bool) -> Result<ExtKeychain, Error> {
 		let mut h = BIP32MwcHasher::new(is_floo);
-		let secp = secp::Secp256k1::with_caps(secp::ContextFlag::Commit);
-		let master = ExtendedPrivKey::new_master(&secp, &mut h, seed)?;
+		let master = ExtendedPrivKey::new_master(secp, &mut h, seed)?;
 		let keychain = ExtKeychain {
-			secp: secp,
 			master: master,
 			hasher: h,
 		};
 		Ok(keychain)
 	}
 
-	fn from_mnemonic(word_list: &str, extension_word: &str, is_floo: bool) -> Result<Self, Error> {
-		let secp = secp::Secp256k1::with_caps(secp::ContextFlag::Commit);
+	fn from_mnemonic(
+		secp: &Secp256k1,
+		word_list: &str,
+		extension_word: &str,
+		is_floo: bool,
+	) -> Result<Self, Error> {
 		let h = BIP32MwcHasher::new(is_floo);
-		let master = ExtendedPrivKey::from_mnemonic(&secp, word_list, extension_word, is_floo)?;
+		let master = ExtendedPrivKey::from_mnemonic(secp, word_list, extension_word, is_floo)?;
 		let keychain = ExtKeychain {
-			secp: secp,
 			master: master,
 			hasher: h,
 		};
@@ -83,10 +83,10 @@ impl Keychain for ExtKeychain {
 	}
 
 	/// For testing - probably not a good idea to use outside of tests.
-	fn from_random_seed(is_floo: bool) -> Result<ExtKeychain, Error> {
+	fn from_random_seed(secp: &Secp256k1, is_floo: bool) -> Result<ExtKeychain, Error> {
 		let seed: String = Alphanumeric.sample_string(&mut rng(), 16);
 		let seed = blake2b(32, &[], seed.as_bytes());
-		ExtKeychain::from_seed(seed.as_bytes(), is_floo)
+		ExtKeychain::from_seed(secp, seed.as_bytes(), is_floo)
 	}
 
 	fn root_key_id() -> Result<Identifier, Error> {
@@ -97,10 +97,10 @@ impl Keychain for ExtKeychain {
 		ExtKeychainPath::new(depth, d1, d2, d3, d4).to_identifier()
 	}
 
-	fn public_root_key(&self) -> Result<PublicKey, Error> {
+	fn public_root_key(&self, secp: &Secp256k1) -> Result<PublicKey, Error> {
 		let mut hasher = self.hasher.clone();
 		Ok(
-			ExtendedPubKey::from_private(&self.secp, &self.master, &mut hasher)
+			ExtendedPubKey::from_private(secp, &self.master, &mut hasher)
 				.map_err(|e| Error::GenericError(format!("Unable to build public key, {}", e)))?
 				.public_key,
 		)
@@ -112,6 +112,7 @@ impl Keychain for ExtKeychain {
 
 	fn derive_key(
 		&self,
+		secp: &Secp256k1,
 		amount: u64,
 		id: &Identifier,
 		switch: SwitchCommitmentType,
@@ -120,29 +121,28 @@ impl Keychain for ExtKeychain {
 		let p = id.to_path()?;
 		let mut ext_key = self.master.clone();
 		for i in 0..p.depth {
-			ext_key = ext_key.ckd_priv(&self.secp, &mut h, p.path[i as usize])?;
+			ext_key = ext_key.ckd_priv(secp, &mut h, p.path[i as usize])?;
 		}
 
 		match switch {
-			SwitchCommitmentType::Regular => {
-				Ok(self.secp.blind_switch(amount, ext_key.secret_key)?)
-			}
+			SwitchCommitmentType::Regular => Ok(secp.blind_switch(amount, ext_key.secret_key)?),
 			SwitchCommitmentType::None => Ok(ext_key.secret_key),
 		}
 	}
 
 	fn commit(
 		&self,
+		secp: &Secp256k1,
 		amount: u64,
 		id: &Identifier,
 		switch: SwitchCommitmentType,
 	) -> Result<Commitment, Error> {
-		let key = self.derive_key(amount, id, switch)?;
-		let commit = self.secp.commit(amount, key)?;
+		let key = self.derive_key(secp, amount, id, switch)?;
+		let commit = secp.commit(amount, key)?;
 		Ok(commit)
 	}
 
-	fn blind_sum(&self, blind_sum: &BlindSum) -> Result<BlindingFactor, Error> {
+	fn blind_sum(&self, secp: &Secp256k1, blind_sum: &BlindSum) -> Result<BlindingFactor, Error> {
 		let mut pos_keys: Vec<SecretKey> = blind_sum
 			.positive_key_ids
 			.iter()
@@ -151,7 +151,7 @@ impl Keychain for ExtKeychain {
 					Ok(id) => id,
 					Err(_) => return None,
 				};
-				let res = self.derive_key(k.value, &id, k.switch);
+				let res = self.derive_key(secp, k.value, &id, k.switch);
 				if let Ok(s) = res {
 					Some(s)
 				} else {
@@ -168,7 +168,7 @@ impl Keychain for ExtKeychain {
 					Ok(id) => id,
 					Err(_) => return None,
 				};
-				let res = self.derive_key(k.value, &id, k.switch);
+				let res = self.derive_key(secp, k.value, &id, k.switch);
 				if let Ok(s) = res {
 					Some(s)
 				} else {
@@ -180,45 +180,43 @@ impl Keychain for ExtKeychain {
 		let keys = blind_sum
 			.positive_blinding_factors
 			.iter()
-			.filter_map(|b| b.secret_key(&self.secp).ok())
+			.filter_map(|b| b.secret_key(secp).ok())
 			.collect::<Vec<SecretKey>>();
 		pos_keys.extend(keys);
 
 		let keys = blind_sum
 			.negative_blinding_factors
 			.iter()
-			.filter_map(|b| b.secret_key(&self.secp).ok())
+			.filter_map(|b| b.secret_key(secp).ok())
 			.collect::<Vec<SecretKey>>();
 		neg_keys.extend(keys);
 
-		let sum = self.secp.blind_sum(pos_keys, neg_keys)?;
+		let sum = secp.blind_sum(pos_keys, neg_keys)?;
 		Ok(BlindingFactor::from_secret_key(sum))
 	}
 
 	fn sign(
 		&self,
+		secp: &Secp256k1,
 		msg: &Message,
 		amount: u64,
 		id: &Identifier,
 		switch: SwitchCommitmentType,
-	) -> Result<Signature, Error> {
-		let skey = self.derive_key(amount, id, switch)?;
-		let sig = self.secp.sign(msg, &skey)?;
+	) -> Result<EcdsaSignature, Error> {
+		let skey = self.derive_key(secp, amount, id, switch)?;
+		let sig = secp.sign(msg, &skey)?;
 		Ok(sig)
 	}
 
 	fn sign_with_blinding(
 		&self,
+		secp: &Secp256k1,
 		msg: &Message,
 		blinding: &BlindingFactor,
-	) -> Result<Signature, Error> {
-		let skey = &blinding.secret_key(&self.secp)?;
-		let sig = self.secp.sign(msg, &skey)?;
+	) -> Result<EcdsaSignature, Error> {
+		let skey = &blinding.secret_key(secp)?;
+		let sig = secp.sign(msg, &skey)?;
 		Ok(sig)
-	}
-
-	fn secp(&self) -> &Secp256k1 {
-		&self.secp
 	}
 }
 
@@ -228,12 +226,12 @@ mod test {
 	use crate::types::{BlindSum, BlindingFactor, ExtKeychainPath, Keychain};
 	use crate::SwitchCommitmentType;
 	use mwc_crates::secp::key::SecretKey;
-	use mwc_crates::secp::Message;
+	use mwc_crates::secp::{ContextFlag, Message, Secp256k1};
 
 	#[test]
 	fn test_key_derivation() {
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
-		let secp = keychain.secp();
+		let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 		let switch = SwitchCommitmentType::None;
 
 		let path = ExtKeychainPath::new(1, 1, 0, 0, 0);
@@ -244,10 +242,10 @@ mod test {
 
 		// now create a zero commitment using the key on the keychain associated with
 		// the key_id
-		let commit = keychain.commit(0, &key_id, switch).unwrap();
+		let commit = keychain.commit(&secp, 0, &key_id, switch).unwrap();
 
 		// now check we can use our key to verify a signature from this zero commitment
-		let sig = keychain.sign(&msg, 0, &key_id, switch).unwrap();
+		let sig = keychain.sign(&secp, &msg, 0, &key_id, switch).unwrap();
 		secp.verify_from_commit(&msg, &sig, &commit).unwrap();
 	}
 
@@ -257,10 +255,11 @@ mod test {
 	// and summing the keys used to commit to 0 have the same result.
 	#[test]
 	fn secret_key_addition() {
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 
 		let skey1 = SecretKey::from_slice(
-			&keychain.secp,
+			&secp,
 			&[
 				0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 				0, 0, 0, 1,
@@ -269,7 +268,7 @@ mod test {
 		.unwrap();
 
 		let skey2 = SecretKey::from_slice(
-			&keychain.secp,
+			&secp,
 			&[
 				0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 				0, 0, 0, 2,
@@ -279,19 +278,16 @@ mod test {
 
 		// adding secret keys 1 and 2 to give secret key 3
 		let mut skey3 = skey1.clone();
-		skey3.add_assign(&keychain.secp, &skey2).unwrap();
+		skey3.add_assign(&secp, &skey2).unwrap();
 
 		// create commitments for secret keys 1, 2 and 3
 		// all committing to the value 0 (which is what we do for tx_kernels)
-		let commit_1 = keychain.secp.commit(0, skey1.clone()).unwrap();
-		let commit_2 = keychain.secp.commit(0, skey2.clone()).unwrap();
-		let commit_3 = keychain.secp.commit(0, skey3.clone()).unwrap();
+		let commit_1 = secp.commit(0, skey1.clone()).unwrap();
+		let commit_2 = secp.commit(0, skey2.clone()).unwrap();
+		let commit_3 = secp.commit(0, skey3.clone()).unwrap();
 
 		// now sum commitments for keys 1 and 2
-		let sum = keychain
-			.secp
-			.commit_sum(vec![commit_1, commit_2], vec![])
-			.unwrap();
+		let sum = secp.commit_sum(vec![commit_1, commit_2], vec![]).unwrap();
 
 		// confirm the commitment for key 3 matches the sum of the commitments 1 and 2
 		assert_eq!(sum, commit_3);
@@ -301,6 +297,7 @@ mod test {
 		assert_eq!(
 			keychain
 				.blind_sum(
+					&secp,
 					&BlindSum::new()
 						.add_blinding_factor(BlindingFactor::from_secret_key(skey1))
 						.add_blinding_factor(BlindingFactor::from_secret_key(skey2))

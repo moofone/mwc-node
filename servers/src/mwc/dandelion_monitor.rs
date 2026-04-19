@@ -48,7 +48,17 @@ pub fn monitor_transactions(
 		.name("dandelion".to_string())
 		.spawn(move || {
 			let run_interval = Duration::from_secs(10);
-			let secp = Secp256k1::with_caps(ContextFlag::Commit);
+			let mut secp = match Secp256k1::with_caps(ContextFlag::Commit) {
+				Ok(s) => s,
+				Err(e) => {
+					error!(
+						"Unable to start dandelion thread, secp acclocation error, {}",
+						e
+					);
+					return;
+				}
+			};
+
 			let mut last_run = Instant::now()
 				.checked_sub(Duration::from_secs(20))
 				.unwrap_or_else(Instant::now);
@@ -60,15 +70,16 @@ pub fn monitor_transactions(
 
 				if last_run.elapsed() > run_interval {
 					if !adapter.is_stem() {
-						let _ = process_fluff_phase(&dandelion_config, &tx_pool, &adapter, &secp)
-							.map_err(|e| {
-								error!("dand_mon: Problem processing fluff phase. {}", e);
-							});
+						let _ =
+							process_fluff_phase(&dandelion_config, &tx_pool, &adapter, &mut secp)
+								.map_err(|e| {
+									error!("dand_mon: Problem processing fluff phase. {}", e);
+								});
 					}
 
 					// Now find all expired entries based on embargo timer.
-					let _ =
-						process_expired_entries(&dandelion_config, &tx_pool, &secp).map_err(|e| {
+					let _ = process_expired_entries(&dandelion_config, &tx_pool, &mut secp)
+						.map_err(|e| {
 							error!("dand_mon: Problem processing expired entries. {}", e);
 						});
 
@@ -105,7 +116,7 @@ fn process_fluff_phase(
 	dandelion_config: &DandelionConfig,
 	tx_pool: &ServerTxPool,
 	adapter: &Arc<dyn DandelionAdapter>,
-	secp: &Secp256k1,
+	secp: &mut Secp256k1,
 ) -> Result<(), PoolError> {
 	// Take a write lock on the txpool for the duration of this processing.
 	let mut tx_pool = tx_pool.write().unwrap_or_else(|e| e.into_inner());
@@ -158,7 +169,7 @@ fn process_fluff_phase(
 fn process_expired_entries(
 	dandelion_config: &DandelionConfig,
 	tx_pool: &ServerTxPool,
-	secp: &Secp256k1,
+	secp: &mut Secp256k1,
 ) -> Result<(), PoolError> {
 	// Take a write lock on the txpool for the duration of this processing.
 	let mut tx_pool = tx_pool.write().unwrap_or_else(|e| e.into_inner());

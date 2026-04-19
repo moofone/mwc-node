@@ -188,7 +188,7 @@ pub fn process_blocks_series(
 	blocks: &Vec<Block>,
 	ctx: &mut BlockContext<'_>,
 	cache_values: &mut VecDeque<HeaderDifficultyInfo>,
-	secp: &Secp256k1,
+	secp: &mut Secp256k1,
 ) -> Result<(Option<Tip>, BlockHeader), Error> {
 	debug_assert!(!blocks.is_empty());
 	let first_block = blocks.first().ok_or(Error::Other(
@@ -632,7 +632,7 @@ fn validate_block(
 	context_id: u32,
 	block: &Block,
 	ctx: &mut BlockContext<'_>,
-	secp: &Secp256k1,
+	secp: &mut Secp256k1,
 ) -> Result<(), Error> {
 	let prev = ctx.batch.get_previous_header(&block.header)?;
 	block

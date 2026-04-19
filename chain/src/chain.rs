@@ -41,9 +41,8 @@ use mwc_core::pow;
 use mwc_core::ser;
 use mwc_core::ser::ProtocolVersion;
 use mwc_crates::log::{debug, error, info, trace, warn};
-use mwc_crates::secp;
 use mwc_crates::secp::pedersen::{Commitment, RangeProof};
-use mwc_crates::secp::Secp256k1;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_store::Error::NotFoundErr;
 use mwc_util::ToHex;
 use std::collections::{HashSet, VecDeque};
@@ -218,7 +217,6 @@ pub struct Chain {
 	archive_mode: bool,
 	genesis: Block,
 	cache_header_difficulty: Arc<RwLock<VecDeque<HeaderDifficultyInfo>>>,
-	secp: Secp256k1,
 	pibd_params: Arc<PibdParams>,
 }
 
@@ -227,6 +225,7 @@ impl Chain {
 	/// check on the current chain head to make sure it exists and creates one
 	/// based on the genesis block if necessary.
 	pub fn init(
+		secp: &Secp256k1,
 		context_id: u32,
 		db_root: String,
 		adapter: Arc<dyn ChainAdapter + Send + Sync>,
@@ -242,8 +241,6 @@ impl Chain {
 		// DB migrations to be run prior to the chain being used.
 		// Migrate full blocks to protocol version v3.
 		Chain::migrate_db_v2_v3(&store)?;
-
-		let secp = Secp256k1::with_caps(secp::ContextFlag::Commit);
 
 		// open the txhashset, creating a new one if necessary
 		let mut txhashset =
@@ -280,28 +277,26 @@ impl Chain {
 			archive_mode,
 			genesis: genesis,
 			cache_header_difficulty: Arc::new(RwLock::new(VecDeque::new())),
-			secp,
 			pibd_params,
 		};
 
-		chain.apply_invalid_blocks(invalid_blocks)?;
+		chain.apply_invalid_blocks(secp, invalid_blocks)?;
 
 		Ok(chain)
 	}
 
 	/// Apply and set invalid blocks data.
-	pub fn apply_invalid_blocks(&self, invalid_blocks: HashSet<Hash>) -> Result<(), Error> {
+	pub fn apply_invalid_blocks(
+		&self,
+		secp: &Secp256k1,
+		invalid_blocks: HashSet<Hash>,
+	) -> Result<(), Error> {
 		// If known bad block exists on "current chain" then rewind prior to this.
 		// Suppress any errors here in case we cannot find
-		self.rewind_bad_block(&invalid_blocks)?;
+		self.rewind_bad_block(secp, &invalid_blocks)?;
 		self.log_heads()?;
 		pipe::init_invalid_block_hashes(self.get_context_id(), invalid_blocks);
 		Ok(())
-	}
-
-	/// Secp instance
-	pub fn secp(&self) -> &Secp256k1 {
-		&self.secp
 	}
 
 	/// Pibd params with envoronment monitoring
@@ -324,6 +319,7 @@ impl Chain {
 	/// without re-downloading the header chain
 	pub fn reset_chain_head<T: Into<Tip>>(
 		&self,
+		secp: &Secp256k1,
 		head: T,
 		rewind_headers: bool,
 	) -> Result<(), Error> {
@@ -341,7 +337,7 @@ impl Chain {
 			&mut txhashset,
 			&mut batch,
 			|ext, batch| {
-				self.rewind_and_apply_fork(&header, ext, batch)?;
+				self.rewind_and_apply_fork(secp, &header, ext, batch)?;
 				batch.save_body_head(&head)?;
 				Ok(())
 			},
@@ -376,14 +372,14 @@ impl Chain {
 			batch.save_body_head(&head)?;
 			batch.commit()?;
 		}
-
+		let secp = Secp256k1::with_caps(ContextFlag::Commit)?;
 		// Reinit
 		setup_head(
 			&self.genesis,
 			&self.store,
 			&mut header_pmmr,
 			&mut txhashset,
-			&self.secp,
+			&secp,
 		)?;
 
 		Ok(())
@@ -434,7 +430,11 @@ impl Chain {
 	}
 
 	/// Known bad block that we must rewind prior to if seen on "current chain".
-	pub fn rewind_bad_block(&self, invalid_blocks: &HashSet<Hash>) -> Result<(), Error> {
+	pub fn rewind_bad_block(
+		&self,
+		secp: &Secp256k1,
+		invalid_blocks: &HashSet<Hash>,
+	) -> Result<(), Error> {
 		for hash in invalid_blocks {
 			if let Ok(header) = self.get_block_header(&hash) {
 				if self.is_on_current_chain(&header, self.head()?).is_ok() {
@@ -474,7 +474,7 @@ impl Chain {
 							&mut txhashset,
 							&mut batch,
 							|ext, batch| {
-								self.rewind_and_apply_fork(&prev_header, ext, batch)?;
+								self.rewind_and_apply_fork(secp, &prev_header, ext, batch)?;
 
 								// Reset chain head.
 								batch.save_body_head(&new_head)?;
@@ -558,7 +558,12 @@ impl Chain {
 
 	/// Processes a single block, then checks for orphans, processing
 	/// those as well if they're found
-	pub fn process_block(&self, b: Block, opts: Options) -> Result<Option<Tip>, Error> {
+	pub fn process_block(
+		&self,
+		secp: &mut Secp256k1,
+		b: Block,
+		opts: Options,
+	) -> Result<Option<Tip>, Error> {
 		// Check if block can be processed now. Overwise add it to orphans and returns error
 		self.check_block(&b, opts)?;
 
@@ -611,7 +616,7 @@ impl Chain {
 							.iter()
 							.map(|b| (b.header.height, b.hash().unwrap_or(Hash::default())))
 							.collect();
-						match self.process_block_multiple(&blocks, opts) {
+						match self.process_block_multiple(secp, &blocks, opts) {
 							Ok(tip) => {
 								info!(
 									"Accepted multiple blocks from {} to {}",
@@ -640,9 +645,9 @@ impl Chain {
 
 		// Processing blocks one by one. It is slower, but any possible error will be caught on block level.
 		let height = b.header.height;
-		match self.process_block_single(b, opts) {
+		match self.process_block_single(secp, b, opts) {
 			Ok(tip) => {
-				self.check_orphans(height + 1);
+				self.check_orphans(secp, height + 1);
 				return Ok(tip);
 			}
 			Err(e) => {
@@ -660,7 +665,7 @@ impl Chain {
 	/// We also need to support relaying blocks with FeaturesAndCommit inputs to peers.
 	/// So we need a way to convert blocks from CommitOnly to FeaturesAndCommit.
 	/// Validating the inputs against the utxo_view allows us to look the outputs up.
-	pub fn convert_block_v2(&self, block: Block) -> Result<Block, Error> {
+	pub fn convert_block_v2(&self, secp: &Secp256k1, block: Block) -> Result<Block, Error> {
 		debug!(
 			"convert_block_v2: {} at {} ({} -> v2)",
 			block.header.hash().unwrap_or(Hash::default()),
@@ -683,7 +688,7 @@ impl Chain {
 			&mut txhashset,
 			|ext, batch| {
 				let previous_header = batch.get_previous_header(&block.header)?;
-				self.rewind_and_apply_fork(&previous_header, ext, batch)?;
+				self.rewind_and_apply_fork(secp, &previous_header, ext, batch)?;
 				ext.extension
 					.utxo_view(ext.header_extension)
 					.validate_inputs(&block.inputs(), batch)
@@ -804,7 +809,12 @@ impl Chain {
 	/// Attempt to add a new block to the chain.
 	/// Returns true if it has been added to the longest chain
 	/// or false if it has added to a fork (or orphan?).
-	fn process_block_single(&self, b: Block, opts: Options) -> Result<Option<Tip>, Error> {
+	fn process_block_single(
+		&self,
+		secp: &mut Secp256k1,
+		b: Block,
+		opts: Options,
+	) -> Result<Option<Tip>, Error> {
 		let (head, fork_point, prev_head, b) = {
 			let mut header_pmmr = self.header_pmmr.write().unwrap_or_else(|e| e.into_inner());
 			let mut txhashset = self.txhashset.write().unwrap_or_else(|e| e.into_inner());
@@ -821,7 +831,7 @@ impl Chain {
 					.cache_header_difficulty
 					.write()
 					.unwrap_or_else(|e| e.into_inner()),
-				self.secp(),
+				secp,
 			)?;
 
 			ctx.batch.commit()?;
@@ -844,7 +854,7 @@ impl Chain {
 			b.header.height
 		);
 		// notifying other parts of the system of the update
-		self.adapter.block_accepted(&b, status, opts);
+		self.adapter.block_accepted(secp, &b, status, opts);
 
 		Ok(head)
 	}
@@ -854,6 +864,7 @@ impl Chain {
 	// Since they are orphans - check_block was called to them when they were added to orphan pool.
 	fn process_block_multiple(
 		&self,
+		secp: &mut Secp256k1,
 		blocks: &Vec<Block>,
 		opts: Options,
 	) -> Result<Option<Tip>, Error> {
@@ -872,7 +883,7 @@ impl Chain {
 					.cache_header_difficulty
 					.write()
 					.unwrap_or_else(|e| e.into_inner()),
-				self.secp(),
+				secp,
 			)?;
 
 			ctx.batch.commit()?;
@@ -913,7 +924,7 @@ impl Chain {
 
 		// notifying other parts of the system of the update
 		for b in blocks {
-			self.adapter.block_accepted(b, status, opts);
+			self.adapter.block_accepted(secp, b, status, opts);
 		}
 
 		Ok(head)
@@ -1009,7 +1020,7 @@ impl Chain {
 	}
 
 	/// Check for orphans, once a block is successfully added
-	fn check_orphans(&self, mut height: u64) {
+	fn check_orphans(&self, secp: &mut Secp256k1, mut height: u64) {
 		let initial_height = height;
 
 		// Is there an orphan in our orphans that we can now process?
@@ -1038,7 +1049,9 @@ impl Chain {
 					);
 					let height = orphan.block.header.height;
 					if self.check_block(&orphan.block, orphan.opts.clone()).is_ok()
-						&& self.process_block_single(orphan.block, orphan.opts).is_ok()
+						&& self
+							.process_block_single(secp, orphan.block, orphan.opts)
+							.is_ok()
 					{
 						orphan_accepted = true;
 						height_accepted = height;
@@ -1186,7 +1199,7 @@ impl Chain {
 	}
 
 	/// Validate the current chain state.
-	pub fn validate(&self, fast_validation: bool) -> Result<(), Error> {
+	pub fn validate(&self, secp: &Secp256k1, fast_validation: bool) -> Result<(), Error> {
 		let header = self.store.head_header()?;
 
 		// Lets just treat an "empty" node that just got started up as valid.
@@ -1205,14 +1218,14 @@ impl Chain {
 			&mut header_pmmr,
 			&mut txhashset,
 			|ext, batch| {
-				self.rewind_and_apply_fork(&header, ext, batch)?;
+				self.rewind_and_apply_fork(secp, &header, ext, batch)?;
 				ext.extension.validate(
 					&self.genesis.header,
 					fast_validation,
 					None,
 					&header,
 					None,
-					self.secp(),
+					secp,
 				)?;
 				Ok(())
 			},
@@ -1238,7 +1251,7 @@ impl Chain {
 
 	/// Sets the txhashset roots on a brand new block by applying the block on
 	/// the current txhashset state.
-	pub fn set_txhashset_roots(&self, b: &mut Block) -> Result<(), Error> {
+	pub fn set_txhashset_roots(&self, secp: &Secp256k1, b: &mut Block) -> Result<(), Error> {
 		let mut header_pmmr = self.header_pmmr.write().unwrap_or_else(|e| e.into_inner());
 		let mut txhashset = self.txhashset.write().unwrap_or_else(|e| e.into_inner());
 
@@ -1248,7 +1261,7 @@ impl Chain {
 			&mut txhashset,
 			|ext, batch| {
 				let previous_header = batch.get_previous_header(&b.header)?;
-				self.rewind_and_apply_fork(&previous_header, ext, batch)?;
+				self.rewind_and_apply_fork(secp, &previous_header, ext, batch)?;
 
 				let extension = &mut ext.extension;
 				let header_extension = &mut ext.header_extension;
@@ -1287,6 +1300,7 @@ impl Chain {
 	/// Return a Merkle proof for the given commitment from the store.
 	pub fn get_merkle_proof<T: AsRef<OutputIdentifier>>(
 		&self,
+		secp: &Secp256k1,
 		out_id: T,
 		header: &BlockHeader,
 	) -> Result<MerkleProof, Error> {
@@ -1297,7 +1311,7 @@ impl Chain {
 			&mut header_pmmr,
 			&mut txhashset,
 			|ext, batch| {
-				self.rewind_and_apply_fork(&header, ext, batch)?;
+				self.rewind_and_apply_fork(secp, &header, ext, batch)?;
 				ext.extension.merkle_proof(out_id, batch)
 			},
 		)?;
@@ -1316,17 +1330,13 @@ impl Chain {
 	/// If we rewind and re-apply a "denied" block then validation will fail.
 	fn rewind_and_apply_fork(
 		&self,
+		secp: &Secp256k1,
 		header: &BlockHeader,
 		ext: &mut ExtensionPair,
 		batch: &Batch,
 	) -> Result<BlockHeader, Error> {
-		let (header, _) = pipe::rewind_and_apply_fork(
-			self.store.get_context_id(),
-			header,
-			ext,
-			batch,
-			self.secp(),
-		)?;
+		let (header, _) =
+			pipe::rewind_and_apply_fork(self.store.get_context_id(), header, ext, batch, secp)?;
 		Ok(header)
 	}
 
@@ -1344,7 +1354,7 @@ impl Chain {
 	/// Provides a reading view into the current txhashset state as well as
 	/// the required indexes for a consumer to rewind to a consistent state
 	/// at the provided block hash.
-	pub fn txhashset_read(&self, h: Hash) -> Result<(u64, u64, File), Error> {
+	pub fn txhashset_read(&self, secp: &Secp256k1, h: Hash) -> Result<(u64, u64, File), Error> {
 		// now we want to rewind the txhashset extension and
 		// sync a "rewound" copy of the leaf_set files to disk
 		// so we can send these across as part of the zip file.
@@ -1360,7 +1370,7 @@ impl Chain {
 			&mut header_pmmr,
 			&mut txhashset,
 			|ext, batch| {
-				self.rewind_and_apply_fork(&header, ext, batch)?;
+				self.rewind_and_apply_fork(secp, &header, ext, batch)?;
 				ext.extension.snapshot(batch)?;
 
 				// prepare the zip

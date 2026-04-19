@@ -67,6 +67,7 @@ use mwc_crates::log::{debug, error, info, warn};
 use mwc_crates::secp::constants::SECRET_KEY_SIZE;
 #[cfg(feature = "libp2p")]
 use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::secp::Secp256k1;
 #[cfg(feature = "libp2p")]
 use mwc_crates::tokio;
 #[cfg(feature = "libp2p")]
@@ -118,7 +119,11 @@ pub struct Server {
 
 impl Server {
 	/// Create a new server instance. No jobs will be started
-	pub fn create_server(context_id: u32, config: ServerConfig) -> Result<Self, Error> {
+	pub fn create_server(
+		secp: &Secp256k1,
+		context_id: u32,
+		config: ServerConfig,
+	) -> Result<Self, Error> {
 		let stratum_ip_pool = Arc::new(connections::StratumIpPool::new(
 			config.stratum_mining_config.ban_action_limit,
 			config.stratum_mining_config.shares_weight,
@@ -170,8 +175,8 @@ impl Server {
 				.map_err(|e| Error::ServerError(format!("Unable to build genesis, {}", e)))?,
 			global::ChainTypes::UserTesting => pow::mine_genesis_block(context_id)
 				.map_err(|e| Error::ServerError(format!("Unable to build genesis, {}", e)))?,
-			global::ChainTypes::Floonet => genesis::genesis_floo(context_id),
-			global::ChainTypes::Mainnet => genesis::genesis_main(context_id),
+			global::ChainTypes::Floonet => genesis::genesis_floo(secp, context_id),
+			global::ChainTypes::Mainnet => genesis::genesis_main(secp, context_id),
 		};
 
 		info!(
@@ -195,6 +200,7 @@ impl Server {
 
 		let shared_chain = Arc::new(
 			mwc_chain::Chain::init(
+				secp,
 				context_id,
 				config.db_root.clone(),
 				chain_adapter.clone(),

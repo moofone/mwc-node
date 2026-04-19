@@ -28,6 +28,7 @@ use std::convert::TryFrom;
 
 /// Create a bulletproof
 pub fn create<K, B>(
+	secp: &mut Secp256k1,
 	k: &K,
 	b: &B,
 	amount: u64,
@@ -43,9 +44,8 @@ where
 	// TODO: proper support for different switch commitment schemes
 	// The new bulletproof scheme encodes and decodes it, but
 	// it is not supported at the wallet level (yet).
-	let secp = k.secp();
-	let commit = k.commit(amount, key_id, switch)?;
-	let skey = k.derive_key(amount, key_id, switch)?;
+	let commit = k.commit(secp, amount, key_id, switch)?;
+	let skey = k.derive_key(secp, amount, key_id, switch)?;
 	let rewind_nonce = b.rewind_nonce(secp, &commit)?;
 	let private_nonce = b.private_nonce(secp, &commit)?;
 	let message = b.proof_message(secp, key_id, switch)?;
@@ -56,12 +56,12 @@ where
 		private_nonce,
 		extra_data,
 		Some(message),
-	))
+	)?)
 }
 
 /// Verify a proof
 pub fn verify(
-	secp: &Secp256k1,
+	secp: &mut Secp256k1,
 	commit: Commitment,
 	proof: RangeProof,
 	extra_data: Option<Vec<u8>>,
@@ -84,7 +84,7 @@ where
 	let nonce = b
 		.rewind_nonce(secp, &commit)
 		.map_err(|e| Error::RangeProof(format!("Unable rewind for commit {:?}, {}", commit, e)))?;
-	let info = secp.rewind_bullet_proof(commit, nonce, extra_data, proof);
+	let info = secp.rewind_bullet_proof(commit, nonce, None, extra_data, proof);
 	let info = match info {
 		Ok(i) => i,
 		Err(_) => return Ok(None),
@@ -140,8 +140,9 @@ where
 	K: Keychain,
 {
 	/// Creates a new instance of this proof builder
-	pub fn new(keychain: &'a K) -> Result<Self, Error> {
+	pub fn new(secp: &Secp256k1, keychain: &'a K) -> Result<Self, Error> {
 		let private_root_key = keychain.derive_key(
+			secp,
 			0,
 			&K::root_key_id().map_err(|e| Error::Other(format!("Unable to build a key, {}", e)))?,
 			SwitchCommitmentType::None,
@@ -150,9 +151,9 @@ where
 		let private_hash = blake2b(32, &[], &private_root_key.0).as_bytes().to_vec();
 
 		let public_root_key = keychain
-			.public_root_key()
+			.public_root_key(secp)
 			.map_err(|e| Error::Other(format!("Unable to build a key, {}", e)))?
-			.serialize_vec(keychain.secp(), true);
+			.serialize_vec(secp, true)?;
 		let rewind_hash = blake2b(32, &[], &public_root_key[..]).as_bytes().to_vec();
 
 		Ok(Self {
@@ -162,14 +163,19 @@ where
 		})
 	}
 
-	fn nonce(&self, commit: &Commitment, private: bool) -> Result<SecretKey, Error> {
+	fn nonce(
+		&self,
+		secp: &Secp256k1,
+		commit: &Commitment,
+		private: bool,
+	) -> Result<SecretKey, Error> {
 		let hash = if private {
 			&self.private_hash
 		} else {
 			&self.rewind_hash
 		};
 		let res = blake2b(32, &commit.0, hash);
-		SecretKey::from_slice(self.keychain.secp(), res.as_bytes()).map_err(|e| {
+		SecretKey::from_slice(secp, res.as_bytes()).map_err(|e| {
 			Error::RangeProof(format!(
 				"Unable to extract nonce from commit {:?}, {}",
 				commit, e
@@ -182,12 +188,12 @@ impl<'a, K> ProofBuild for ProofBuilder<'a, K>
 where
 	K: Keychain,
 {
-	fn rewind_nonce(&self, _secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
-		self.nonce(commit, false)
+	fn rewind_nonce(&self, secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
+		self.nonce(secp, commit, false)
 	}
 
-	fn private_nonce(&self, _secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
-		self.nonce(commit, true)
+	fn private_nonce(&self, secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
+		self.nonce(secp, commit, true)
 	}
 
 	/// Message bytes:
@@ -206,12 +212,12 @@ where
 		msg[2] = switch as u8;
 		let id_bytes = id.to_bytes();
 		msg[3..20].clone_from_slice(&id_bytes[..17]);
-		Ok(ProofMessage::from_bytes(&msg))
+		Ok(ProofMessage::from_bytes(&msg)?)
 	}
 
 	fn check_output(
 		&self,
-		_secp: &Secp256k1,
+		secp: &Secp256k1,
 		commit: &Commitment,
 		amount: u64,
 		message: ProofMessage,
@@ -231,7 +237,7 @@ where
 		let depth = u8::min(msg[3], 4);
 		let id = Identifier::from_serialized_path(depth, &msg[4..]);
 
-		let commit_exp = self.keychain.commit(amount, &id, switch)?;
+		let commit_exp = self.keychain.commit(secp, amount, &id, switch)?;
 		if commit == &commit_exp {
 			Ok(Some((id, switch)))
 		} else {
@@ -273,11 +279,12 @@ where
 	K: Keychain,
 {
 	/// Creates a new instance of this proof builder
-	pub fn new(keychain: &'a K) -> Result<Self, Error> {
+	pub fn new(secp: &Secp256k1, keychain: &'a K) -> Result<Self, Error> {
 		Ok(Self {
 			keychain,
 			root_hash: keychain
 				.derive_key(
+					secp,
 					0,
 					&K::root_key_id()
 						.map_err(|e| Error::Other(format!("Unable to build a key, {}", e)))?,
@@ -288,9 +295,9 @@ where
 		})
 	}
 
-	fn nonce(&self, commit: &Commitment) -> Result<SecretKey, Error> {
+	fn nonce(&self, secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
 		let res = blake2b(32, &commit.0, &self.root_hash);
-		SecretKey::from_slice(self.keychain.secp(), res.as_bytes()).map_err(|e| {
+		SecretKey::from_slice(secp, res.as_bytes()).map_err(|e| {
 			Error::RangeProof(format!(
 				"Unable to extract nonce from commit {:?}, {}",
 				commit, e
@@ -303,12 +310,12 @@ impl<'a, K> ProofBuild for LegacyProofBuilder<'a, K>
 where
 	K: Keychain,
 {
-	fn rewind_nonce(&self, _secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
-		self.nonce(commit)
+	fn rewind_nonce(&self, secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
+		self.nonce(secp, commit)
 	}
 
-	fn private_nonce(&self, _secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
-		self.nonce(commit)
+	fn private_nonce(&self, secp: &Secp256k1, commit: &Commitment) -> Result<SecretKey, Error> {
+		self.nonce(secp, commit)
 	}
 
 	/// Message bytes:
@@ -324,12 +331,12 @@ where
 		let mut msg = [0; 20];
 		let id_ser = id.serialize_path();
 		msg[4..20].clone_from_slice(&id_ser[..16]);
-		Ok(ProofMessage::from_bytes(&msg))
+		Ok(ProofMessage::from_bytes(&msg)?)
 	}
 
 	fn check_output(
 		&self,
-		_secp: &Secp256k1,
+		secp: &Secp256k1,
 		commit: &Commitment,
 		amount: u64,
 		message: ProofMessage,
@@ -347,7 +354,7 @@ where
 
 		let commit_exp = self
 			.keychain
-			.commit(amount, &id, SwitchCommitmentType::Regular)?;
+			.commit(secp, amount, &id, SwitchCommitmentType::Regular)?;
 		if commit == &commit_exp {
 			Ok(Some((id, SwitchCommitmentType::Regular)))
 		} else {
@@ -459,20 +466,25 @@ mod tests {
 	use keychain::ChildNumber;
 	use keychain::ExtKeychain;
 	use mwc_crates::rand::{rng, RngExt};
+	use mwc_crates::secp::ContextFlag;
 
 	#[test]
 	fn legacy_builder() {
 		let rng = &mut rng();
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
-		let builder = LegacyProofBuilder::new(&keychain).unwrap();
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let builder = LegacyProofBuilder::new(&secp, &keychain).unwrap();
 		let amount = rng.random();
 		let id =
 			ExtKeychain::derive_key_id(3, rng.random(), rng.random(), rng.random(), 0).unwrap();
 		let switch = SwitchCommitmentType::Regular;
-		let commit = keychain.commit(amount, &id, switch).unwrap();
-		let proof = create(&keychain, &builder, amount, &id, switch, commit, None).unwrap();
-		assert!(verify(&keychain.secp(), commit, proof, None).is_ok());
-		let rewind = rewind(keychain.secp(), &builder, commit, None, proof).unwrap();
+		let commit = keychain.commit(&secp, amount, &id, switch).unwrap();
+		let proof = create(
+			&mut secp, &keychain, &builder, amount, &id, switch, commit, None,
+		)
+		.unwrap();
+		assert!(verify(&mut secp, commit, proof, None).is_ok());
+		let rewind = rewind(&secp, &builder, commit, None, proof).unwrap();
 		assert!(rewind.is_some());
 		let (r_amount, r_id, r_switch) = rewind.unwrap();
 		assert_eq!(r_amount, amount);
@@ -483,18 +495,22 @@ mod tests {
 	#[test]
 	fn builder() {
 		let rng = &mut rng();
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
-		let builder = ProofBuilder::new(&keychain).unwrap();
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 		let amount = rng.random();
 		let id =
 			ExtKeychain::derive_key_id(3, rng.random(), rng.random(), rng.random(), 0).unwrap();
 		// With switch commitment
 		let commit_a = {
 			let switch = SwitchCommitmentType::Regular;
-			let commit = keychain.commit(amount, &id, switch).unwrap();
-			let proof = create(&keychain, &builder, amount, &id, switch, commit, None).unwrap();
-			assert!(verify(&keychain.secp(), commit, proof, None).is_ok());
-			let rewind = rewind(keychain.secp(), &builder, commit, None, proof).unwrap();
+			let commit = keychain.commit(&secp, amount, &id, switch).unwrap();
+			let proof = create(
+				&mut secp, &keychain, &builder, amount, &id, switch, commit, None,
+			)
+			.unwrap();
+			assert!(verify(&mut secp, commit, proof, None).is_ok());
+			let rewind = rewind(&secp, &builder, commit, None, proof).unwrap();
 			assert!(rewind.is_some());
 			let (r_amount, r_id, r_switch) = rewind.unwrap();
 			assert_eq!(r_amount, amount);
@@ -505,10 +521,13 @@ mod tests {
 		// Without switch commitment
 		let commit_b = {
 			let switch = SwitchCommitmentType::None;
-			let commit = keychain.commit(amount, &id, switch).unwrap();
-			let proof = create(&keychain, &builder, amount, &id, switch, commit, None).unwrap();
-			assert!(verify(&keychain.secp(), commit, proof, None).is_ok());
-			let rewind = rewind(keychain.secp(), &builder, commit, None, proof).unwrap();
+			let commit = keychain.commit(&secp, amount, &id, switch).unwrap();
+			let proof = create(
+				&mut secp, &keychain, &builder, amount, &id, switch, commit, None,
+			)
+			.unwrap();
+			assert!(verify(&mut secp, commit, proof, None).is_ok());
+			let rewind = rewind(&secp, &builder, commit, None, proof).unwrap();
 			assert!(rewind.is_some());
 			let (r_amount, r_id, r_switch) = rewind.unwrap();
 			assert_eq!(r_amount, amount);
@@ -555,12 +574,19 @@ mod tests {
 	#[test]
 	fn view_key_no_switch() {
 		let rng = &mut rng();
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 
-		let builder = ProofBuilder::new(&keychain).unwrap();
+		let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 		let mut hasher = keychain.hasher();
-		let view_key =
-			ViewKey::create(&keychain, keychain.master.clone(), &mut hasher, false).unwrap();
+		let view_key = ViewKey::create(
+			&secp,
+			&keychain,
+			keychain.master.clone(),
+			&mut hasher,
+			false,
+		)
+		.unwrap();
 		assert_eq!(builder.rewind_hash, view_key.rewind_hash);
 
 		let amount = rng.random();
@@ -573,12 +599,15 @@ mod tests {
 		)
 		.unwrap();
 		let switch = SwitchCommitmentType::None;
-		let commit = keychain.commit(amount, &id, switch).unwrap();
+		let commit = keychain.commit(&secp, amount, &id, switch).unwrap();
 
 		// Generate proof with ProofBuilder..
-		let proof = create(&keychain, &builder, amount, &id, switch, commit, None).unwrap();
+		let proof = create(
+			&mut secp, &keychain, &builder, amount, &id, switch, commit, None,
+		)
+		.unwrap();
 		// ..and rewind with ViewKey
-		let rewind = rewind(keychain.secp(), &view_key, commit, None, proof);
+		let rewind = rewind(&secp, &view_key, commit, None, proof);
 
 		assert!(rewind.is_ok());
 		let rewind = rewind.unwrap();
@@ -592,12 +621,19 @@ mod tests {
 	#[test]
 	fn view_key_hardened() {
 		let rng = &mut rng();
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 
-		let builder = ProofBuilder::new(&keychain).unwrap();
+		let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 		let mut hasher = keychain.hasher();
-		let view_key =
-			ViewKey::create(&keychain, keychain.master.clone(), &mut hasher, false).unwrap();
+		let view_key = ViewKey::create(
+			&secp,
+			&keychain,
+			keychain.master.clone(),
+			&mut hasher,
+			false,
+		)
+		.unwrap();
 		assert_eq!(builder.rewind_hash, view_key.rewind_hash);
 
 		let amount = rng.random();
@@ -610,12 +646,15 @@ mod tests {
 		)
 		.unwrap();
 		let switch = SwitchCommitmentType::None;
-		let commit = keychain.commit(amount, &id, switch).unwrap();
+		let commit = keychain.commit(&secp, amount, &id, switch).unwrap();
 
 		// Generate proof with ProofBuilder..
-		let proof = create(&keychain, &builder, amount, &id, switch, commit, None).unwrap();
+		let proof = create(
+			&mut secp, &keychain, &builder, amount, &id, switch, commit, None,
+		)
+		.unwrap();
 		// ..and rewind with ViewKey
-		let rewind = rewind(keychain.secp(), &view_key, commit, None, proof);
+		let rewind = rewind(&secp, &view_key, commit, None, proof);
 
 		assert!(rewind.is_ok());
 		let rewind = rewind.unwrap();
@@ -625,22 +664,25 @@ mod tests {
 	#[test]
 	fn view_key_child() {
 		let rng = &mut rng();
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 
-		let builder = ProofBuilder::new(&keychain).unwrap();
+		let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 		let mut hasher = keychain.hasher();
-		let view_key =
-			ViewKey::create(&keychain, keychain.master.clone(), &mut hasher, false).unwrap();
+		let view_key = ViewKey::create(
+			&secp,
+			&keychain,
+			keychain.master.clone(),
+			&mut hasher,
+			false,
+		)
+		.unwrap();
 		assert_eq!(builder.rewind_hash, view_key.rewind_hash);
 
 		// Same child
 		{
 			let child_view_key = view_key
-				.ckd_pub(
-					keychain.secp(),
-					&mut hasher,
-					ChildNumber::from_normal_idx(10),
-				)
+				.ckd_pub(&secp, &mut hasher, ChildNumber::from_normal_idx(10))
 				.unwrap();
 			assert_eq!(child_view_key.depth, 1);
 
@@ -654,12 +696,15 @@ mod tests {
 			)
 			.unwrap();
 			let switch = SwitchCommitmentType::None;
-			let commit = keychain.commit(amount, &id, switch).unwrap();
+			let commit = keychain.commit(&secp, amount, &id, switch).unwrap();
 
 			// Generate proof with ProofBuilder..
-			let proof = create(&keychain, &builder, amount, &id, switch, commit, None).unwrap();
+			let proof = create(
+				&mut secp, &keychain, &builder, amount, &id, switch, commit, None,
+			)
+			.unwrap();
 			// ..and rewind with child ViewKey
-			let rewind = rewind(keychain.secp(), &child_view_key, commit, None, proof);
+			let rewind = rewind(&secp, &child_view_key, commit, None, proof);
 
 			assert!(rewind.is_ok());
 			let rewind = rewind.unwrap();
@@ -673,11 +718,7 @@ mod tests {
 		// Different child
 		{
 			let child_view_key = view_key
-				.ckd_pub(
-					keychain.secp(),
-					&mut hasher,
-					ChildNumber::from_normal_idx(11),
-				)
+				.ckd_pub(&secp, &mut hasher, ChildNumber::from_normal_idx(11))
 				.unwrap();
 			assert_eq!(child_view_key.depth, 1);
 
@@ -691,12 +732,15 @@ mod tests {
 			)
 			.unwrap();
 			let switch = SwitchCommitmentType::None;
-			let commit = keychain.commit(amount, &id, switch).unwrap();
+			let commit = keychain.commit(&secp, amount, &id, switch).unwrap();
 
 			// Generate proof with ProofBuilder..
-			let proof = create(&keychain, &builder, amount, &id, switch, commit, None).unwrap();
+			let proof = create(
+				&mut secp, &keychain, &builder, amount, &id, switch, commit, None,
+			)
+			.unwrap();
 			// ..and rewind with child ViewKey
-			let rewind = rewind(keychain.secp(), &child_view_key, commit, None, proof);
+			let rewind = rewind(&secp, &child_view_key, commit, None, proof);
 
 			assert!(rewind.is_ok());
 			let rewind = rewind.unwrap();

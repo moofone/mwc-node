@@ -30,7 +30,6 @@ use mwc_crates::hyper::{Request, StatusCode};
 use mwc_crates::hyper_util::rt::{TokioExecutor, TokioIo};
 use mwc_crates::hyper_util::server::conn::auto::Builder as AutoBuilder;
 use mwc_crates::log::{debug, error, info, warn};
-use mwc_crates::rustls;
 use mwc_crates::rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use mwc_crates::rustls::ServerConfig;
 use mwc_crates::rustls_pemfile;
@@ -38,6 +37,7 @@ use mwc_crates::serde::{self, Deserialize, Serialize};
 use mwc_crates::tokio;
 use mwc_crates::tokio::net::TcpListener;
 use mwc_crates::tokio_rustls::TlsAcceptor;
+use mwc_crates::{rustls, secp};
 use mwc_util::run_global_async_block;
 use std::fs::File;
 use std::net::SocketAddr;
@@ -48,6 +48,8 @@ use std::{io, thread};
 #[derive(Clone, Eq, PartialEq, Debug, thiserror::Error, Serialize, Deserialize)]
 #[serde(crate = "serde")]
 pub enum Error {
+	#[error("Secp error: {0}")]
+	SecpError(secp::Error),
 	#[error("API Internal error: {0}")]
 	Internal(String),
 	#[error("API Bad arguments: {0}")]
@@ -70,6 +72,12 @@ pub enum Error {
 impl From<mwc_chain::Error> for Error {
 	fn from(error: mwc_chain::Error) -> Error {
 		Error::Internal(error.to_string())
+	}
+}
+
+impl From<secp::Error> for Error {
+	fn from(err: secp::Error) -> Self {
+		Error::SecpError(err)
 	}
 }
 

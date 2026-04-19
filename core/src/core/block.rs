@@ -800,7 +800,7 @@ impl Block {
 		&self,
 		context_id: u32,
 		prev_kernel_offset: &BlindingFactor,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<Commitment, Error> {
 		self.body.validate(context_id, Weighting::AsBlock, secp)?;
 

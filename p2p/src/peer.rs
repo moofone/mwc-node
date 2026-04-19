@@ -46,6 +46,7 @@ use mwc_core::{core, global};
 use mwc_crates::chrono::prelude::Utc;
 use mwc_crates::log::{debug, info, trace};
 use mwc_crates::secp::pedersen::RangeProof;
+use mwc_crates::secp::Secp256k1;
 
 const MAX_TRACK_SIZE: usize = 2500; // Currently mac income peers limit is 256, the tracking must be much larger
 const MAX_PEER_MSG_PER_MIN: u64 = 1000;
@@ -664,6 +665,7 @@ impl ChainAdapter for TrackingAdapter {
 
 	fn transaction_received(
 		&self,
+		secp: &mut Secp256k1,
 		tx: core::Transaction,
 		stem: bool,
 	) -> Result<bool, mwc_chain::Error> {
@@ -678,11 +680,12 @@ impl ChainAdapter for TrackingAdapter {
 					.map_err(|e| mwc_chain::Error::Other(format!("Kernel hash error, {}", e)))?,
 			);
 		}
-		self.adapter.transaction_received(tx, stem)
+		self.adapter.transaction_received(secp, tx, stem)
 	}
 
 	fn block_received(
 		&self,
+		secp: &mut Secp256k1,
 		b: core::Block,
 		peer_info: &PeerInfo,
 		opts: mwc_chain::Options,
@@ -697,11 +700,12 @@ impl ChainAdapter for TrackingAdapter {
 		// If we requested this block as part of sync then we want to
 		// let our adapter know this when we receive it.
 		let req_opts = self.req_opts(bh).unwrap_or(opts);
-		self.adapter.block_received(b, peer_info, req_opts)
+		self.adapter.block_received(secp, b, peer_info, req_opts)
 	}
 
 	fn compact_block_received(
 		&self,
+		secp: &mut Secp256k1,
 		cb: core::CompactBlock,
 		peer_info: &PeerInfo,
 	) -> Result<bool, mwc_chain::Error> {
@@ -709,7 +713,7 @@ impl ChainAdapter for TrackingAdapter {
 			cb.hash()
 				.map_err(|e| mwc_chain::Error::Other(format!("Kernel hash error, {}", e)))?,
 		);
-		self.adapter.compact_block_received(cb, peer_info)
+		self.adapter.compact_block_received(secp, cb, peer_info)
 	}
 
 	fn header_received(
@@ -741,12 +745,12 @@ impl ChainAdapter for TrackingAdapter {
 		self.adapter.locate_headers(locator)
 	}
 
-	fn get_block(&self, h: Hash, peer_info: &PeerInfo) -> Option<core::Block> {
-		self.adapter.get_block(h, peer_info)
+	fn get_block(&self, secp: &Secp256k1, h: Hash, peer_info: &PeerInfo) -> Option<core::Block> {
+		self.adapter.get_block(secp, h, peer_info)
 	}
 
-	fn txhashset_read(&self, h: Hash) -> Option<TxHashSetRead> {
-		self.adapter.txhashset_read(h)
+	fn txhashset_read(&self, secp: &Secp256k1, h: Hash) -> Option<TxHashSetRead> {
+		self.adapter.txhashset_read(secp, h)
 	}
 
 	fn txhashset_archive_header(&self) -> Result<core::BlockHeader, mwc_chain::Error> {

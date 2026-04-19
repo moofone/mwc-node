@@ -28,6 +28,7 @@ use mwc_core::core::pmmr::{VecBackend, PMMR};
 use mwc_core::core::{BlockHeader, Segment};
 use mwc_core::core::{SegmentIdentifier, SegmentType};
 use mwc_crates::log::{info, warn};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use std::cmp;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -265,7 +266,8 @@ impl<T: Clone> HeadersRecieveCache<T> {
 						if header.hash().map_err(|e| Error::Other(format!("Header hash calculation error, {}", e)))? != *hash {
 							// need to check the first hash, if it doesn't match, let's reset all blockchain. Hashes are below horizon,
 							// if something not matching better to reset all the data, including block data and restart with headers download
-							self.chain.reset_chain_head(self.chain.genesis(), true)?;
+							let secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+							self.chain.reset_chain_head(&secp, self.chain.genesis(), true)?;
 						} else {
 							break;
 						}

@@ -41,7 +41,7 @@ use crate::txhashset::segments_cache::SegmentsCache;
 use mwc_crates::croaring::Bitmap;
 use mwc_crates::log::Level;
 use mwc_crates::log::{debug, info, log_enabled, trace};
-use mwc_crates::secp::{constants, Secp256k1};
+use mwc_crates::secp::{constants, ContextFlag, Secp256k1};
 
 /// Desegmenter for rebuilding a txhashset from PIBD segments
 /// Note!!! header_pmmr, txhashset & store are from the Chain. Same locking rules are applicable
@@ -274,7 +274,6 @@ impl Desegmenter {
 		&self,
 		status: Arc<SyncState>,
 		stop_state: Arc<StopState>,
-		secp: &Secp256k1,
 	) -> Result<(), Error> {
 		// Quick root check first:
 		{
@@ -412,6 +411,8 @@ impl Desegmenter {
 					let header_extension = &mut ext.header_extension;
 					extension.rewind(&self.archive_header, batch, header_extension)?;
 
+					let secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+
 					// Validate the extension, generating the utxo_sum and kernel_sum.
 					// Full validation, including rangeproofs and kernel signature verification.
 					let (utxo_sum, kernel_sum) = extension.validate(
@@ -420,7 +421,7 @@ impl Desegmenter {
 						Some(status.clone()),
 						&self.archive_header,
 						Some(stop_state.clone()),
-						secp,
+						&secp,
 					)?;
 
 					if stop_state.is_stopped() {

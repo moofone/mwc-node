@@ -27,17 +27,20 @@ use mwc_core::libtx::{
 };
 use mwc_core::pow::Difficulty;
 use mwc_core::ser::{self, Error, PMMRable, Readable, Reader, Writeable, Writer};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 
 // utility producing a transaction with 2 inputs and a single outputs
 #[allow(dead_code)]
 pub fn tx2i1o() -> Transaction {
-	let keychain = keychain::ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = keychain::ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let key_id1 = keychain::ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = keychain::ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = keychain::ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 2.into() },
 		&[input(10, key_id1), input(11, key_id2), output(19, key_id3)],
 		&keychain,

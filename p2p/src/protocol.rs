@@ -27,6 +27,7 @@ use crate::tor::arti::is_valid_onion_v3;
 use crate::types::{Error, NetAdapter, PeerAddr, PeerInfo};
 use mwc_core::core::hash::Hash;
 use mwc_crates::log::{debug, error, info, trace, warn};
+use mwc_crates::secp::Secp256k1;
 use std::sync::Arc;
 
 pub struct Protocol {
@@ -46,7 +47,7 @@ impl Protocol {
 }
 
 impl MessageHandler for Protocol {
-	fn consume(&self, message: Message) -> Result<Consumed, Error> {
+	fn consume(&self, secp: &mut Secp256k1, message: Message) -> Result<Consumed, Error> {
 		let adapter = &self.adapter;
 
 		// If we received a msg from a banned peer then log and drop it.
@@ -117,19 +118,19 @@ impl MessageHandler for Protocol {
 
 			Message::Transaction(tx) => {
 				debug!("handle_payload: received tx");
-				adapter.transaction_received(tx, false)?;
+				adapter.transaction_received(secp, tx, false)?;
 				Consumed::None
 			}
 
 			Message::StemTransaction(tx) => {
 				debug!("handle_payload: received stem tx");
-				adapter.transaction_received(tx, true)?;
+				adapter.transaction_received(secp, tx, true)?;
 				Consumed::None
 			}
 
 			Message::GetBlock(h) => {
 				trace!("handle_payload: GetBlock: {}", h);
-				let bo = adapter.get_block(h, &self.peer_info);
+				let bo = adapter.get_block(secp, h, &self.peer_info);
 				if let Some(b) = bo {
 					Consumed::Response(Msg::new(
 						Type::Block,
@@ -153,12 +154,12 @@ impl MessageHandler for Protocol {
 				// received.
 				// If we requested this block from a peer due to our node syncing then
 				// the peer adapter will override opts to reflect this.
-				adapter.block_received(b, &self.peer_info, mwc_chain::Options::NONE)?;
+				adapter.block_received(secp, b, &self.peer_info, mwc_chain::Options::NONE)?;
 				Consumed::None
 			}
 
 			Message::GetCompactBlock(h) => {
-				if let Some(b) = adapter.get_block(h, &self.peer_info) {
+				if let Some(b) = adapter.get_block(secp, h, &self.peer_info) {
 					let cb: CompactBlock = CompactBlock::from(b).map_err(|e| {
 						Error::Internal(format!("Unable to build COmpact block, {}", e))
 					})?;
@@ -175,7 +176,7 @@ impl MessageHandler for Protocol {
 
 			Message::CompactBlock(b) => {
 				debug!("handle_payload: received compact block");
-				adapter.compact_block_received(b.into(), &self.peer_info)?;
+				adapter.compact_block_received(secp, b.into(), &self.peer_info)?;
 				Consumed::None
 			}
 			Message::TorAddress(tor_address) => {
@@ -330,7 +331,7 @@ impl MessageHandler for Protocol {
 				let txhashset_header_hash = txhashset_header
 					.hash()
 					.map_err(|e| Error::Internal(format!("Header hash error, {}", e)))?;
-				let txhashset = self.adapter.txhashset_read(txhashset_header_hash);
+				let txhashset = self.adapter.txhashset_read(secp, txhashset_header_hash);
 
 				if let Some(txhashset) = txhashset {
 					let file_sz = txhashset.reader.metadata()?.len();

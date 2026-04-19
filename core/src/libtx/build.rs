@@ -37,6 +37,7 @@ use crate::libtx::proof::{self, ProofBuild};
 use crate::libtx::{aggsig, Error};
 use keychain::{BlindSum, BlindingFactor, Identifier, Keychain, SwitchCommitmentType};
 use mwc_crates::log::debug;
+use mwc_crates::secp::Secp256k1;
 
 /// Context information available to transaction combinators.
 pub struct Context<'a, K, B>
@@ -48,6 +49,8 @@ where
 	pub keychain: &'a K,
 	/// The bulletproof builder
 	pub builder: &'a B,
+	/// secp instance
+	pub secp: &'a mut Secp256k1,
 }
 
 /// Function type returned by the transaction combinators. Transforms a
@@ -68,10 +71,12 @@ where
 	Box::new(
 		move |build, acc| -> Result<(Transaction, BlindSum), Error> {
 			if let Ok((tx, sum)) = acc {
-				let commit =
-					build
-						.keychain
-						.commit(value, &key_id, SwitchCommitmentType::Regular)?;
+				let commit = build.keychain.commit(
+					&build.secp,
+					value,
+					&key_id,
+					SwitchCommitmentType::Regular,
+				)?;
 				// TODO: proper support for different switch commitment schemes
 				let input = Input::new(features, commit);
 				Ok((
@@ -127,11 +132,12 @@ where
 			// TODO: proper support for different switch commitment schemes
 			let switch = SwitchCommitmentType::Regular;
 
-			let commit = build.keychain.commit(value, &key_id, switch)?;
+			let commit = build.keychain.commit(&build.secp, value, &key_id, switch)?;
 
 			debug!("Building output: {}, {:?}", value, commit);
 
 			let proof = proof::create(
+				build.secp,
 				build.keychain,
 				build.builder,
 				value,
@@ -187,6 +193,7 @@ where
 /// let (tx, sum) = build::transaction(tx, vec![input_rand(4), output_rand(1))], keychain)?;
 ///
 pub fn partial_transaction<K, B>(
+	secp: &mut Secp256k1,
 	tx: Transaction,
 	elems: &[Box<Append<K, B>>],
 	keychain: &K,
@@ -196,11 +203,15 @@ where
 	K: Keychain,
 	B: ProofBuild,
 {
-	let mut ctx = Context { keychain, builder };
+	let mut ctx = Context {
+		keychain,
+		builder,
+		secp,
+	};
 	let (tx, sum) = elems
 		.iter()
 		.fold(Ok((tx, BlindSum::new())), |acc, elem| elem(&mut ctx, acc))?;
-	let blind_sum = ctx.keychain.blind_sum(&sum)?;
+	let blind_sum = ctx.keychain.blind_sum(ctx.secp, &sum)?;
 	Ok((tx, blind_sum))
 }
 
@@ -208,6 +219,7 @@ where
 /// NOTE: We only use this in tests (for convenience).
 /// In the real world we use signature aggregation across multiple participants.
 pub fn transaction<K, B>(
+	secp: &mut Secp256k1,
 	features: KernelFeatures,
 	elems: &[Box<Append<K, B>>],
 	keychain: &K,
@@ -217,26 +229,26 @@ where
 	K: Keychain,
 	B: ProofBuild,
 {
-	let mut kernel = TxKernel::with_features(features);
+	let mut kernel = TxKernel::with_features(secp, features)?;
 
 	// Construct the message to be signed.
 	let msg = kernel.msg_to_sign()?;
 
 	// Generate kernel public excess and associated signature.
-	let secp = keychain.secp();
-	let excess = BlindingFactor::rand(secp);
+	let excess = BlindingFactor::rand(secp)?;
 	let skey = excess.secret_key(secp)?;
 	kernel.excess = secp.commit(0, skey)?;
 	let pubkey = &kernel.excess.to_pubkey(secp)?;
 	kernel.excess_sig = aggsig::sign_with_blinding(secp, &msg, &excess, Some(&pubkey))?;
 	kernel.verify(secp)?;
-	transaction_with_kernel(elems, kernel, excess, keychain, builder)
+	transaction_with_kernel(secp, elems, kernel, excess, keychain, builder)
 }
 
 /// Build a complete transaction with the provided kernel and corresponding private excess.
 /// NOTE: Only used in tests (for convenience).
 /// Cannot recommend passing private excess around like this in the real world.
 pub fn transaction_with_kernel<K, B>(
+	secp: &mut Secp256k1,
 	elems: &[Box<Append<K, B>>],
 	kernel: TxKernel,
 	excess: BlindingFactor,
@@ -247,17 +259,21 @@ where
 	K: Keychain,
 	B: ProofBuild,
 {
-	let mut ctx = Context { keychain, builder };
+	let mut ctx = Context {
+		keychain,
+		builder,
+		secp,
+	};
 	let (tx, sum) = elems
 		.iter()
 		.fold(Ok((Transaction::empty(), BlindSum::new())), |acc, elem| {
 			elem(&mut ctx, acc)
 		})?;
-	let blind_sum = ctx.keychain.blind_sum(&sum)?;
+	let blind_sum = ctx.keychain.blind_sum(ctx.secp, &sum)?;
 
 	// Update tx with new kernel and offset.
 	let mut tx = tx.replace_kernel(kernel);
-	tx.offset = blind_sum.split(&excess, keychain.secp())?;
+	tx.offset = blind_sum.split(&excess, secp)?;
 	Ok(tx)
 }
 
@@ -269,18 +285,21 @@ mod test {
 	use crate::global;
 	use crate::libtx::ProofBuilder;
 	use keychain::{ExtKeychain, ExtKeychainPath};
+	use mwc_crates::secp::ContextFlag;
 
 	#[test]
 	fn blind_simple_tx() {
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 		global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 		global::set_local_nrd_enabled(false);
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
-		let builder = ProofBuilder::new(&keychain).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let builder = ProofBuilder::new(&mut secp, &keychain).unwrap();
 		let key_id1 = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 		let key_id2 = ExtKeychainPath::new(1, 2, 0, 0, 0).to_identifier().unwrap();
 		let key_id3 = ExtKeychainPath::new(1, 3, 0, 0, 0).to_identifier().unwrap();
 
 		let tx = transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 2.into() },
 			&[input(10, key_id1), input(12, key_id2), output(20, key_id3)],
 			&keychain,
@@ -288,21 +307,22 @@ mod test {
 		)
 		.unwrap();
 
-		tx.validate(0, Weighting::AsTransaction, keychain.secp())
-			.unwrap();
+		tx.validate(0, Weighting::AsTransaction, &mut secp).unwrap();
 	}
 
 	#[test]
 	fn blind_simple_tx_with_offset() {
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 		global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 		global::set_local_nrd_enabled(false);
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
-		let builder = ProofBuilder::new(&keychain).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 		let key_id1 = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 		let key_id2 = ExtKeychainPath::new(1, 2, 0, 0, 0).to_identifier().unwrap();
 		let key_id3 = ExtKeychainPath::new(1, 3, 0, 0, 0).to_identifier().unwrap();
 
 		let tx = transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 2.into() },
 			&[input(10, key_id1), input(12, key_id2), output(20, key_id3)],
 			&keychain,
@@ -310,20 +330,22 @@ mod test {
 		)
 		.unwrap();
 
-		tx.validate(0, Weighting::AsTransaction, keychain.secp())
-			.unwrap();
+		tx.validate(0, Weighting::AsTransaction, &mut secp).unwrap();
 	}
 
 	#[test]
 	fn blind_simpler_tx() {
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+
 		global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 		global::set_local_nrd_enabled(false);
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
-		let builder = ProofBuilder::new(&keychain).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 		let key_id1 = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 		let key_id2 = ExtKeychainPath::new(1, 2, 0, 0, 0).to_identifier().unwrap();
 
 		let tx = transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 4.into() },
 			&[input(6, key_id1), output(2, key_id2)],
 			&keychain,
@@ -331,7 +353,6 @@ mod test {
 		)
 		.unwrap();
 
-		tx.validate(0, Weighting::AsTransaction, keychain.secp())
-			.unwrap();
+		tx.validate(0, Weighting::AsTransaction, &mut secp).unwrap();
 	}
 }

@@ -23,6 +23,7 @@ use mwc_crates::http_body_util::Full;
 use mwc_crates::hyper::service::Service;
 use mwc_crates::lazy_static::lazy_static;
 use mwc_crates::log::error;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_p2p::tor::arti;
 use mwc_p2p::TorConfig;
 use mwc_servers::{Server, ServerConfig, ServerStats};
@@ -79,8 +80,9 @@ pub fn create_server(context_id: u32, config: ServerConfig) -> Result<(), Error>
 			"Node server already created for this context".into(),
 		));
 	}
-
-	let serv = Server::create_server(context_id, config)
+	let secp = Secp256k1::with_caps(ContextFlag::Commit)
+		.map_err(|e| Error::ServerError(format!("Secp instance creation error, {}", e)))?;
+	let serv = Server::create_server(&secp, context_id, config)
 		.map_err(|e| Error::ServerError(format!("Unable to create server, {}", e)))?;
 
 	servers.insert(context_id, serv);

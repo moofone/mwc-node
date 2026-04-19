@@ -300,7 +300,6 @@ impl StateSync {
 					)?;
 
 				info!("Creating desegmenter for root hash {}", best_root_hash);
-
 				if let Err(e) = self.chain.reset_pibd_chain() {
 					let msg = format!(
 						"Failed to reset chain before start BIPD state sync. Error: {}",
@@ -381,7 +380,7 @@ impl StateSync {
 
 			// we are pretty good, we can do validation now...
 			info!("PIBD state is done, starting validate_complete_state...");
-			match desegmenter.validate_complete_state(sync_state, stop_state, self.chain.secp()) {
+			match desegmenter.validate_complete_state(sync_state, stop_state) {
 				Ok(_) => {
 					info!("PIBD download and valiadion is done with success!");
 					self.is_complete.store(true, Ordering::Relaxed);

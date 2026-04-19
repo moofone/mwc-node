@@ -19,6 +19,7 @@ use crate::owner::Owner;
 use crate::rest::Error;
 use crate::types::Status;
 use mwc_crates::easy_jsonrpc_mwc;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_p2p::types::PeerInfoDisplayLegacy;
 use mwc_p2p::PeerData;
 use std::net::SocketAddr;
@@ -396,15 +397,18 @@ impl OwnerRpc for Owner {
 	}
 
 	fn validate_chain(&self, assume_valid_rangeproofs_kernels: bool) -> Result<(), Error> {
-		Owner::validate_chain(self, assume_valid_rangeproofs_kernels)
+		let secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+		Owner::validate_chain(self, &secp, assume_valid_rangeproofs_kernels)
 	}
 
 	fn reset_chain_head(&self, hash: String) -> Result<(), Error> {
-		Owner::reset_chain_head(self, hash)
+		let secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+		Owner::reset_chain_head(self, &secp, hash)
 	}
 
 	fn invalidate_header(&self, hash: Vec<String>) -> Result<(), Error> {
-		Owner::invalidate_header(self, hash)
+		let secp = Secp256k1::with_caps(ContextFlag::Commit)?;
+		Owner::invalidate_header(self, &secp, hash)
 	}
 
 	fn compact_chain(&self) -> Result<(), Error> {

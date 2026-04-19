@@ -23,7 +23,7 @@ use mwc_crates::blake2_rfc::blake2b::Blake2b;
 use mwc_crates::secp;
 use mwc_crates::secp::key::{PublicKey, SecretKey};
 use mwc_crates::secp::pedersen::Commitment;
-use mwc_crates::secp::{aggsig, Message, Secp256k1, Signature};
+use mwc_crates::secp::{aggsig, AggSigSignature, Message, Secp256k1};
 
 /// Creates a new secure nonce (as a SecretKey), guaranteed to be usable during
 /// aggsig creation.
@@ -101,7 +101,7 @@ pub fn calculate_partial_sig(
 	nonce_sum: &PublicKey,
 	pubkey_sum: Option<&PublicKey>,
 	msg: &secp::Message,
-) -> Result<Signature, Error> {
+) -> Result<AggSigSignature, Error> {
 	//Now calculate signature using message M=fee, nonce in e=nonce_sum
 	let sig = aggsig::sign_single(
 		secp,
@@ -178,7 +178,7 @@ pub fn calculate_partial_sig(
 
 pub fn verify_partial_sig(
 	secp: &Secp256k1,
-	sig: &Signature,
+	sig: &AggSigSignature,
 	pub_nonce_sum: &PublicKey,
 	pubkey: &PublicKey,
 	pubkey_sum: Option<&PublicKey>,
@@ -192,7 +192,7 @@ pub fn verify_partial_sig(
 		pubkey,
 		pubkey_sum,
 		true,
-	) {
+	)? {
 		return Err(Error::Signature("Signature validation error".to_string()));
 	}
 	Ok(())
@@ -259,11 +259,11 @@ pub fn sign_from_key_id<K>(
 	key_id: &Identifier,
 	s_nonce: Option<&SecretKey>,
 	blind_sum: Option<&PublicKey>,
-) -> Result<Signature, Error>
+) -> Result<AggSigSignature, Error>
 where
 	K: Keychain,
 {
-	let skey = k.derive_key(value, key_id, SwitchCommitmentType::Regular)?; // TODO: proper support for different switch commitment schemes
+	let skey = k.derive_key(secp, value, key_id, SwitchCommitmentType::Regular)?; // TODO: proper support for different switch commitment schemes
 	let sig = aggsig::sign_single(secp, &msg, &skey, s_nonce, None, None, blind_sum, None)?;
 	Ok(sig)
 }
@@ -325,12 +325,12 @@ where
 
 pub fn verify_single_from_commit(
 	secp: &Secp256k1,
-	sig: &Signature,
+	sig: &AggSigSignature,
 	msg: &Message,
 	commit: &Commitment,
 ) -> Result<(), Error> {
 	let pubkey = commit.to_pubkey(secp)?;
-	if !verify_single(secp, sig, msg, None, &pubkey, Some(&pubkey), false) {
+	if !verify_single(secp, sig, msg, None, &pubkey, Some(&pubkey), false)? {
 		return Err(Error::Signature("Signature validation error".to_string()));
 	}
 	Ok(())
@@ -392,12 +392,12 @@ pub fn verify_single_from_commit(
 
 pub fn verify_completed_sig(
 	secp: &Secp256k1,
-	sig: &Signature,
+	sig: &AggSigSignature,
 	pubkey: &PublicKey,
 	pubkey_sum: Option<&PublicKey>,
 	msg: &secp::Message,
 ) -> Result<(), Error> {
-	if !verify_single(secp, sig, msg, None, pubkey, pubkey_sum, true) {
+	if !verify_single(secp, sig, msg, None, pubkey, pubkey_sum, true)? {
 		return Err(Error::Signature("Signature validation error".to_string()));
 	}
 	Ok(())
@@ -406,9 +406,9 @@ pub fn verify_completed_sig(
 /// Adds signatures
 pub fn add_signatures(
 	secp: &Secp256k1,
-	part_sigs: Vec<&Signature>,
+	part_sigs: Vec<&AggSigSignature>,
 	nonce_sum: &PublicKey,
-) -> Result<Signature, Error> {
+) -> Result<AggSigSignature, Error> {
 	// Add public nonces kR*G + kS*G
 	let sig = aggsig::add_signatures_single(&secp, part_sigs, &nonce_sum)?;
 	Ok(sig)
@@ -418,9 +418,9 @@ pub fn add_signatures(
 /// see https://github.com/mimblewimble/rust-secp256k1-zkp/blob/e9e4f09bd0c85da914774a52219457ba10ac3e57/src/aggsig.rs#L267
 pub fn subtract_signature(
 	secp: &Secp256k1,
-	sig: &Signature,
-	partial_sig: &Signature,
-) -> Result<(Signature, Option<Signature>), Error> {
+	sig: &AggSigSignature,
+	partial_sig: &AggSigSignature,
+) -> Result<(AggSigSignature, Option<AggSigSignature>), Error> {
 	let sig = aggsig::subtract_partial_signature(secp, sig, partial_sig)?;
 	Ok(sig)
 }
@@ -431,7 +431,7 @@ pub fn sign_single(
 	skey: &SecretKey,
 	snonce: Option<&SecretKey>,
 	pubkey_sum: Option<&PublicKey>,
-) -> Result<Signature, Error> {
+) -> Result<AggSigSignature, Error> {
 	let sig = aggsig::sign_single(secp, &msg, skey, snonce, None, None, pubkey_sum, None)?;
 	Ok(sig)
 }
@@ -439,26 +439,26 @@ pub fn sign_single(
 /// Verifies an aggsig signature
 pub fn verify_single(
 	secp: &Secp256k1,
-	sig: &Signature,
+	sig: &AggSigSignature,
 	msg: &Message,
 	pubnonce: Option<&PublicKey>,
 	pubkey: &PublicKey,
 	pubkey_sum: Option<&PublicKey>,
 	is_partial: bool,
-) -> bool {
-	aggsig::verify_single(
+) -> Result<bool, Error> {
+	Ok(aggsig::verify_single(
 		secp, sig, msg, pubnonce, pubkey, pubkey_sum, None, is_partial,
-	)
+	)?)
 }
 
 /// Verify a batch of signatures.
 pub fn verify_batch(
 	secp: &Secp256k1,
-	sigs: &Vec<Signature>,
+	sigs: &Vec<AggSigSignature>,
 	msgs: &Vec<Message>,
 	pubkeys: &Vec<PublicKey>,
-) -> bool {
-	aggsig::verify_batch(secp, sigs, msgs, pubkeys)
+) -> Result<bool, Error> {
+	Ok(aggsig::verify_batch(secp, sigs, msgs, pubkeys)?)
 }
 
 /// Just a simple sig, creates its own nonce, etc
@@ -467,14 +467,14 @@ pub fn sign_with_blinding(
 	msg: &Message,
 	blinding: &BlindingFactor,
 	pubkey_sum: Option<&PublicKey>,
-) -> Result<Signature, Error> {
+) -> Result<AggSigSignature, Error> {
 	let skey = &blinding.secret_key(secp)?;
 	let sig = aggsig::sign_single(secp, &msg, skey, None, None, None, pubkey_sum, None)?;
 	Ok(sig)
 }
 
 /// A dual-key "batch" Schnorr signature.
-pub struct BatchSignature(Signature);
+pub struct BatchSignature(AggSigSignature);
 
 /// Creates a "batch" Schnorr signature for two secret keys (sk1, sk2)
 /// These are nothing more than regular schnorr signatures using a single
@@ -491,8 +491,8 @@ pub fn sign_dual_key(
 	let pk2 = PublicKey::from_secret_key(&secp, &sk2)?;
 
 	let mut hasher = Blake2b::new(32);
-	hasher.update(pk1.0.as_ref());
-	hasher.update(pk2.0.as_ref());
+	hasher.update(pk1.as_ffi().as_ref());
+	hasher.update(pk2.as_ffi().as_ref());
 
 	let mut sk = SecretKey::from_slice(secp, hasher.finalize().as_bytes())?;
 	sk.mul_assign(secp, &sk2)?;
@@ -514,8 +514,8 @@ pub fn build_composite_pubkey(
 	pk2: &PublicKey,
 ) -> Result<PublicKey, Error> {
 	let mut hasher = Blake2b::new(32);
-	hasher.update(pk1.0.as_ref());
-	hasher.update(pk2.0.as_ref());
+	hasher.update(pk1.as_ffi().as_ref());
+	hasher.update(pk2.as_ffi().as_ref());
 	let sk = SecretKey::from_slice(secp, hasher.finalize().as_bytes())?;
 
 	let mut pk = pk2.clone();
@@ -545,14 +545,14 @@ mod test {
 
 	#[test]
 	fn batch_signature() {
-		let secp = Secp256k1::with_caps(secp::ContextFlag::Commit);
+		let secp = Secp256k1::with_caps(secp::ContextFlag::Commit).unwrap();
 
 		let mut msg_bytes = [0; 32];
 		rng().fill_bytes(&mut msg_bytes);
 		let msg = Message::from_slice(&msg_bytes).unwrap();
 
-		let sk1 = SecretKey::new(&secp, &mut rng());
-		let sk2 = SecretKey::new(&secp, &mut rng());
+		let sk1 = SecretKey::new(&secp, &mut rng()).unwrap();
+		let sk2 = SecretKey::new(&secp, &mut rng()).unwrap();
 		let batch_sig = sign_dual_key(&secp, &msg, &sk1, &sk2).unwrap();
 
 		let pk1 = PublicKey::from_secret_key(&secp, &sk1).unwrap();

@@ -55,6 +55,7 @@ where
 				StatusCode::INTERNAL_SERVER_ERROR,
 				format!("P2P Error, {}", err),
 			),
+			Error::SecpError(e) => response(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
 		},
 	}
 }
@@ -105,17 +106,18 @@ pub struct QueryParams {
 }
 
 impl QueryParams {
-	pub fn process_multival_param<F>(&self, name: &str, mut f: F)
+	pub fn process_multival_param<F, E>(&self, name: &str, mut f: F) -> Result<(), E>
 	where
-		F: FnMut(&str),
+		F: FnMut(&str) -> Result<(), E>,
 	{
 		if let Some(ids) = self.params.get(name) {
 			for id in ids {
 				for id in id.split(',') {
-					f(id);
+					f(id)?;
 				}
 			}
 		}
+		Ok(())
 	}
 
 	pub fn get(&self, name: &str) -> Option<&String> {

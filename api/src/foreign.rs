@@ -113,6 +113,7 @@ where
 
 	pub fn get_header(
 		&self,
+		secp: &Secp256k1,
 		height: Option<u64>,
 		hash: Option<Hash>,
 		commit: Option<String>,
@@ -120,7 +121,7 @@ where
 		let header_handler = HeaderHandler {
 			chain: self.chain.clone(),
 		};
-		let hash = header_handler.parse_inputs(height, hash, commit)?;
+		let hash = header_handler.parse_inputs(secp, height, hash, commit)?;
 		header_handler.get_header_v2(&hash)
 	}
 
@@ -142,6 +143,7 @@ where
 
 	pub fn get_block(
 		&self,
+		secp: &Secp256k1,
 		height: Option<u64>,
 		hash: Option<Hash>,
 		commit: Option<String>,
@@ -151,8 +153,9 @@ where
 		let block_handler = BlockHandler {
 			chain: self.chain.clone(),
 		};
-		let hash = block_handler.parse_inputs(height, hash, commit)?;
+		let hash = block_handler.parse_inputs(secp, height, hash, commit)?;
 		block_handler.get_block(
+			secp,
 			&hash,
 			include_proof.unwrap_or(true),
 			include_merkle_proof.unwrap_or(false),
@@ -178,6 +181,7 @@ where
 
 	pub fn get_blocks(
 		&self,
+		secp: &Secp256k1,
 		start_height: u64,
 		end_height: u64,
 		max: u64,
@@ -186,7 +190,7 @@ where
 		let block_handler = BlockHandler {
 			chain: self.chain.clone(),
 		};
-		block_handler.get_blocks(start_height, end_height, max, include_proof)
+		block_handler.get_blocks(secp, start_height, end_height, max, include_proof)
 	}
 
 	/// Returns the node version and block header version (used by mwc-wallet).
@@ -266,6 +270,7 @@ where
 
 	pub fn get_outputs(
 		&self,
+		secp: &Secp256k1,
 		commits: Option<Vec<String>>,
 		start_height: Option<u64>,
 		end_height: Option<u64>,
@@ -276,6 +281,7 @@ where
 			chain: self.chain.clone(),
 		};
 		output_handler.get_outputs_v2(
+			secp,
 			commits,
 			start_height,
 			end_height,
@@ -300,6 +306,7 @@ where
 
 	pub fn get_unspent_outputs(
 		&self,
+		secp: &Secp256k1,
 		start_index: u64,
 		end_index: Option<u64>,
 		max: u64,
@@ -308,7 +315,7 @@ where
 		let output_handler = OutputHandler {
 			chain: self.chain.clone(),
 		};
-		output_handler.get_unspent_outputs(start_index, end_index, max, include_proof)
+		output_handler.get_unspent_outputs(secp, start_index, end_index, max, include_proof)
 	}
 
 	/// Retrieves the PMMR indices based on the provided block height(s).
@@ -404,7 +411,7 @@ where
 		&self,
 		tx: Transaction,
 		fluff: Option<bool>,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), Error> {
 		let tx_hash = tx
 			.hash()

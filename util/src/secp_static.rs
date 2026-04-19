@@ -16,26 +16,11 @@
 //! Globally accessible static instance of secp256k1, to avoid
 //! initialization overhead
 
-use mwc_crates::lazy_static::lazy_static;
 use mwc_crates::secp;
-use std::sync::Arc;
-use std::sync::Mutex;
-
-lazy_static! {
-	/// Static reference to secp instance
-	pub static ref SECP256K1:Arc<Mutex<secp::Secp256k1>>
-		= Arc::new(Mutex::new(secp::Secp256k1::with_caps(secp::ContextFlag::Commit)));
-}
-
-/// Returns the static instance, but calls randomize on it as well
-/// (Recommended to avoid side channel attacks
-pub fn static_secp_instance() -> Arc<Mutex<secp::Secp256k1>> {
-	let mut secp_inst = SECP256K1.lock().unwrap_or_else(|e| e.into_inner());
-	secp_inst.randomize(&mut mwc_crates::rand::rng());
-	SECP256K1.clone()
-}
+use mwc_crates::secp::constants;
 
 /// Convenient way to generate a commitment to zero.
 pub fn commit_to_zero_value() -> secp::pedersen::Commitment {
-	secp::pedersen::Commitment::from_vec(vec![0])
+	// Unwrap is safe because it build form the constant
+	secp::pedersen::Commitment::from_vec(vec![0u8; constants::PEDERSEN_COMMITMENT_SIZE]).unwrap()
 }

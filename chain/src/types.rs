@@ -25,6 +25,7 @@ use mwc_core::core::{Block, BlockHeader};
 use mwc_core::pow::Difficulty;
 use mwc_core::ser::{self, Readable, Reader, Writeable, Writer};
 use mwc_crates::log::{debug, info};
+use mwc_crates::secp::Secp256k1;
 use std::sync::{RwLock, RwLockWriteGuard};
 
 bitflags! {
@@ -444,14 +445,27 @@ impl ser::Readable for Tip {
 pub trait ChainAdapter {
 	/// The blockchain pipeline has accepted this block as valid and added
 	/// it to our chain.
-	fn block_accepted(&self, block: &Block, status: BlockStatus, opts: Options);
+	fn block_accepted(
+		&self,
+		secp: &mut Secp256k1,
+		block: &Block,
+		status: BlockStatus,
+		opts: Options,
+	);
 }
 
 /// Dummy adapter used as a placeholder for real implementations
 pub struct NoopAdapter {}
 
 impl ChainAdapter for NoopAdapter {
-	fn block_accepted(&self, _b: &Block, _status: BlockStatus, _opts: Options) {}
+	fn block_accepted(
+		&self,
+		_secp: &mut Secp256k1,
+		_b: &Block,
+		_status: BlockStatus,
+		_opts: Options,
+	) {
+	}
 }
 
 /// Status of an accepted block.

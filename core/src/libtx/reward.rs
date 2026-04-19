@@ -36,7 +36,7 @@ pub fn output<K, B>(
 	fees: u64,
 	test_mode: bool,
 	height: u64,
-	secp: &Secp256k1,
+	secp: &mut Secp256k1,
 ) -> Result<(Output, TxKernel), Error>
 where
 	K: Keychain,
@@ -45,11 +45,11 @@ where
 	let value = reward(context_id, fees, height);
 	// TODO: proper support for different switch commitment schemes
 	let switch = SwitchCommitmentType::Regular;
-	let commit = keychain.commit(value, key_id, switch)?;
+	let commit = keychain.commit(secp, value, key_id, switch)?;
 
 	trace!("Block reward - Pedersen Commit is: {:?}", commit,);
 
-	let proof = proof::create(keychain, builder, value, key_id, switch, commit, None)?;
+	let proof = proof::create(secp, keychain, builder, value, key_id, switch, commit, None)?;
 
 	let output = Output::new(OutputFeatures::Coinbase, commit, proof);
 

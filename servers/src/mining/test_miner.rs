@@ -31,6 +31,7 @@ use mwc_core::core::hash::{Hash, Hashed};
 use mwc_core::core::{Block, BlockHeader};
 use mwc_core::global;
 use mwc_crates::log::{debug, error, info, trace};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_util::StopState;
 use std::thread;
 use std::time::Duration;
@@ -146,6 +147,8 @@ impl Miner {
 		let mut key_id = None;
 		let mining_wallet_client = HttpClient::new(0, Duration::from_secs(5), None);
 
+		let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+
 		loop {
 			if self.stop_state.is_stopped() {
 				break;
@@ -162,6 +165,7 @@ impl Miner {
 			let mut latest_hash = self.chain.head().unwrap().last_block_h;
 
 			let (mut b, block_fees) = match mine_block::get_block(
+				&mut secp,
 				&self.chain,
 				&self.tx_pool,
 				key_id.clone(),
@@ -188,7 +192,9 @@ impl Miner {
 					b.hash().unwrap(),
 					b.header.prev_root,
 				);
-				let res = self.chain.process_block(b, mwc_chain::Options::MINE);
+				let res = self
+					.chain
+					.process_block(&mut secp, b, mwc_chain::Options::MINE);
 				if let Err(e) = res {
 					error!(
 						"(Server ID: {}) Error validating mined block: {:?}",

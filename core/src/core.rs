@@ -44,6 +44,9 @@ pub enum Error {
 	/// Human readable represenation of amount is invalid
 	#[error("Invalid amount string, {0}")]
 	InvalidAmountString(String),
+	/// Generic error
+	#[error("{0}")]
+	GenericError(String),
 }
 
 /// Common method for parsing an amount from human-readable, and converting

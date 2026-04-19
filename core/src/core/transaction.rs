@@ -631,7 +631,7 @@ pub struct TxKernel {
 	/// The signature proving the excess is a valid public key, which signs
 	/// the transaction fee_fields.
 	#[serde(with = "secp_ser::sig_serde")]
-	pub excess_sig: secp::Signature,
+	pub excess_sig: secp::AggSigSignature,
 }
 
 impl DefaultHashable for TxKernel {}
@@ -662,7 +662,7 @@ impl Readable for TxKernel {
 		Ok(TxKernel {
 			features: KernelFeatures::read(reader)?,
 			excess: Commitment::read(reader)?,
-			excess_sig: secp::Signature::read(reader)?,
+			excess_sig: secp::AggSigSignature::read(reader)?,
 		})
 	}
 }
@@ -767,7 +767,9 @@ impl TxKernel {
 			&pubkey,
 			Some(&pubkey),
 			false,
-		) {
+		)
+		.map_err(|e| Error::Generic(format!("aggsig::verify_single error, {}", e)))?
+		{
 			return Err(Error::IncorrectSignature);
 		}
 		Ok(())
@@ -786,7 +788,9 @@ impl TxKernel {
 			msgs.push(tx_kernel.msg_to_sign()?);
 		}
 
-		if !aggsig::verify_batch(&secp, &sigs, &msgs, &pubkeys) {
+		if !aggsig::verify_batch(&secp, &sigs, &msgs, &pubkeys)
+			.map_err(|e| Error::Generic(format!("aggsig::verify_batch error, {}", e)))?
+		{
 			return Err(Error::IncorrectSignature);
 		}
 
@@ -794,19 +798,25 @@ impl TxKernel {
 	}
 
 	/// Build an empty tx kernel with zero values.
-	pub fn empty() -> TxKernel {
-		TxKernel::with_features(KernelFeatures::Plain {
-			fee: FeeFields::zero(),
-		})
+	pub fn empty(secp: &Secp256k1) -> Result<TxKernel, Error> {
+		TxKernel::with_features(
+			secp,
+			KernelFeatures::Plain {
+				fee: FeeFields::zero(),
+			},
+		)
 	}
 
 	/// Build an empty tx kernel with the provided kernel features.
-	pub fn with_features(features: KernelFeatures) -> TxKernel {
-		TxKernel {
+	pub fn with_features(secp: &Secp256k1, features: KernelFeatures) -> Result<TxKernel, Error> {
+		Ok(TxKernel {
 			features,
-			excess: Commitment::from_vec(vec![0; 33]),
-			excess_sig: secp::Signature::from_raw_data(&[0; 64]).unwrap(),
-		}
+			excess: Commitment::from_vec(vec![0; constants::PEDERSEN_COMMITMENT_SIZE])?,
+			excess_sig: secp::AggSigSignature::from_raw_data(
+				secp,
+				&[0; constants::AGG_SIGNATURE_SIZE],
+			)?,
+		})
 	}
 }
 
@@ -1251,7 +1261,7 @@ impl TransactionBody {
 		&self,
 		context_id: u32,
 		weighting: Weighting,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), Error> {
 		self.validate_read(context_id, weighting)?;
 
@@ -1463,7 +1473,7 @@ impl Transaction {
 		&self,
 		context_id: u32,
 		weighting: Weighting,
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), Error> {
 		self.body.verify_features()?;
 		self.body.validate(context_id, weighting, secp)?;
@@ -2205,7 +2215,7 @@ impl Output {
 	}
 
 	/// Validates the range proof using the commitment
-	pub fn verify_proof(&self, secp: &Secp256k1) -> Result<(), Error> {
+	pub fn verify_proof(&self, secp: &mut Secp256k1) -> Result<(), Error> {
 		secp.verify_bullet_proof(self.commitment(), self.proof, None)?;
 		Ok(())
 	}
@@ -2214,7 +2224,7 @@ impl Output {
 	pub fn batch_verify_proofs(
 		commits: &[Commitment],
 		proofs: &[RangeProof],
-		secp: &Secp256k1,
+		secp: &mut Secp256k1,
 	) -> Result<(), Error> {
 		secp.verify_bullet_proof_multi(commits.to_vec(), proofs.to_vec(), None)?;
 		Ok(())
@@ -2343,17 +2353,19 @@ mod test {
 	use crate::core::hash::Hash;
 	use crate::core::id::{ShortId, ShortIdentifiable};
 	use keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
+	use mwc_crates::secp::ContextFlag;
 
 	#[test]
 	fn test_plain_kernel_ser_deser() {
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 		let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 		let commit = keychain
-			.commit(5, &key_id, SwitchCommitmentType::Regular)
+			.commit(&secp, 5, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 
 		// just some bytes for testing ser/deser
-		let sig = secp::Signature::from_raw_data(&[0; 64]).unwrap();
+		let sig = secp::AggSigSignature::from_raw_data(&secp, &[0; 64]).unwrap();
 
 		let kernel = TxKernel {
 			features: KernelFeatures::Plain { fee: 10.into() },
@@ -2388,14 +2400,15 @@ mod test {
 
 	#[test]
 	fn test_height_locked_kernel_ser_deser() {
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 		let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 		let commit = keychain
-			.commit(5, &key_id, SwitchCommitmentType::Regular)
+			.commit(&secp, 5, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 
 		// just some bytes for testing ser/deser
-		let sig = secp::Signature::from_raw_data(&[0; 64]).unwrap();
+		let sig = secp::AggSigSignature::from_raw_data(&secp, &[0; 64]).unwrap();
 
 		// now check a kernel with lock_height serialize/deserialize correctly
 		let kernel = TxKernel {
@@ -2435,15 +2448,15 @@ mod test {
 	#[test]
 	fn test_nrd_kernel_ser_deser() {
 		global::set_local_nrd_enabled(true);
-
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 		let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 		let commit = keychain
-			.commit(5, &key_id, SwitchCommitmentType::Regular)
+			.commit(&secp, 5, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 
 		// just some bytes for testing ser/deser
-		let sig = secp::Signature::from_raw_data(&[0; 64]).unwrap();
+		let sig = secp::AggSigSignature::from_raw_data(&secp, &[0; 64]).unwrap();
 
 		// now check an NRD kernel will serialize/deserialize correctly
 		let kernel = TxKernel {
@@ -2482,81 +2495,77 @@ mod test {
 
 	#[test]
 	fn nrd_kernel_verify_sig() {
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 		let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 
-		let mut kernel = TxKernel::with_features(KernelFeatures::NoRecentDuplicate {
-			fee: 10.into(),
-			relative_height: NRDRelativeHeight(100),
-		});
+		let mut kernel = TxKernel::with_features(
+			&secp,
+			KernelFeatures::NoRecentDuplicate {
+				fee: 10.into(),
+				relative_height: NRDRelativeHeight(100),
+			},
+		)
+		.unwrap();
 
 		// Construct the message to be signed.
 		let msg = kernel.msg_to_sign().unwrap();
 
 		let excess = keychain
-			.commit(0, &key_id, SwitchCommitmentType::Regular)
+			.commit(&secp, 0, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 		let skey = keychain
-			.derive_key(0, &key_id, SwitchCommitmentType::Regular)
+			.derive_key(&secp, 0, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
-		let pubkey = excess.to_pubkey(keychain.secp()).unwrap();
+		let pubkey = excess.to_pubkey(&secp).unwrap();
 
-		let excess_sig =
-			aggsig::sign_single(&keychain.secp(), &msg, &skey, None, Some(&pubkey)).unwrap();
+		let excess_sig = aggsig::sign_single(&secp, &msg, &skey, None, Some(&pubkey)).unwrap();
 
 		kernel.excess = excess;
 		kernel.excess_sig = excess_sig;
 
 		// Check the signature verifies.
-		assert_eq!(kernel.verify(keychain.secp()), Ok(()));
+		assert_eq!(kernel.verify(&secp), Ok(()));
 
 		// Modify the fee and check signature no longer verifies.
 		kernel.features = KernelFeatures::NoRecentDuplicate {
 			fee: 9.into(),
 			relative_height: NRDRelativeHeight(100),
 		};
-		assert_eq!(
-			kernel.verify(keychain.secp()),
-			Err(Error::IncorrectSignature)
-		);
+		assert_eq!(kernel.verify(&secp), Err(Error::IncorrectSignature));
 
 		// Modify the relative_height and check signature no longer verifies.
 		kernel.features = KernelFeatures::NoRecentDuplicate {
 			fee: 10.into(),
 			relative_height: NRDRelativeHeight(101),
 		};
-		assert_eq!(
-			kernel.verify(keychain.secp()),
-			Err(Error::IncorrectSignature)
-		);
+		assert_eq!(kernel.verify(&secp), Err(Error::IncorrectSignature));
 
 		// Swap the features out for something different and check signature no longer verifies.
 		kernel.features = KernelFeatures::Plain { fee: 10.into() };
-		assert_eq!(
-			kernel.verify(keychain.secp()),
-			Err(Error::IncorrectSignature)
-		);
+		assert_eq!(kernel.verify(&secp), Err(Error::IncorrectSignature));
 
 		// Check signature verifies if we use the original features.
 		kernel.features = KernelFeatures::NoRecentDuplicate {
 			fee: 10.into(),
 			relative_height: NRDRelativeHeight(100),
 		};
-		assert_eq!(kernel.verify(keychain.secp()), Ok(()));
+		assert_eq!(kernel.verify(&secp), Ok(()));
 	}
 
 	#[test]
 	fn commit_consistency() {
-		let keychain = ExtKeychain::from_seed(&[0; 32], false).unwrap();
+		let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_seed(&secp, &[0; 32], false).unwrap();
 		let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 
 		let commit = keychain
-			.commit(1003, &key_id, SwitchCommitmentType::Regular)
+			.commit(&secp, 1003, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 		let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 
 		let commit_2 = keychain
-			.commit(1003, &key_id, SwitchCommitmentType::Regular)
+			.commit(&secp, 1003, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 
 		assert!(commit == commit_2);
@@ -2564,10 +2573,11 @@ mod test {
 
 	#[test]
 	fn input_short_id() {
-		let keychain = ExtKeychain::from_seed(&[0; 32], false).unwrap();
+		let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+		let keychain = ExtKeychain::from_seed(&secp, &[0; 32], false).unwrap();
 		let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 		let commit = keychain
-			.commit(5, &key_id, SwitchCommitmentType::Regular)
+			.commit(&secp, 5, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 
 		let input = Input {

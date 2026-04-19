@@ -18,6 +18,7 @@ use crate::types::*;
 use mwc_chain::types::CommitPos;
 use mwc_core::core::OutputIdentifier;
 use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::secp::Secp256k1;
 use std::sync::{Arc, Weak};
 
 // All handlers use `Weak` references instead of `Arc` to avoid cycles that
@@ -35,7 +36,7 @@ fn get_unspent(
 ) -> Result<Option<(OutputIdentifier, CommitPos)>, Error> {
 	let c = mwc_util::from_hex(id)
 		.map_err(|_| Error::Argument(format!("Not a valid commitment: {}", id)))?;
-	let commit = Commitment::from_vec(c);
+	let commit = Commitment::from_vec(c)?;
 	let res = chain.get_unspent(commit)?;
 	Ok(res)
 }
@@ -59,6 +60,7 @@ pub fn get_output(
 
 /// Retrieves an output from the chain given a commit id (a tiny bit iteratively)
 pub fn get_output_v2(
+	secp: &Secp256k1,
 	chain: &Weak<mwc_chain::Chain>,
 	id: &str,
 	include_proof: bool,
@@ -78,6 +80,7 @@ pub fn get_output_v2(
 	};
 
 	let output_printable = OutputPrintable::from_output(
+		secp,
 		&output,
 		&chain,
 		header.as_ref(),

@@ -21,8 +21,9 @@ use crate::web::*;
 use mwc_core::core::hash::{Hash, Hashed};
 use mwc_crates::bytes::Bytes;
 use mwc_crates::hyper::{Request, StatusCode};
-use mwc_crates::log::{debug, error, warn};
+use mwc_crates::log::{debug, error};
 use mwc_crates::secp::pedersen::Commitment;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use std::sync::Weak;
 
 /// Chain handler. Get the head details.
@@ -53,19 +54,30 @@ pub struct ChainValidationHandler {
 }
 
 impl ChainValidationHandler {
-	pub fn validate_chain(&self, fast_validation: bool) -> Result<(), Error> {
-		w(&self.chain)?.validate(fast_validation).map_err(|e| {
-			Error::Internal(format!(
-				"chain fast validation ({}) error: {}",
-				fast_validation, e
-			))
-		})
+	pub fn validate_chain(&self, secp: &Secp256k1, fast_validation: bool) -> Result<(), Error> {
+		w(&self.chain)?
+			.validate(secp, fast_validation)
+			.map_err(|e| {
+				Error::Internal(format!(
+					"chain fast validation ({}) error: {}",
+					fast_validation, e
+				))
+			})
 	}
 }
 
 impl Handler for ChainValidationHandler {
 	fn get(&self, _req: Request<Bytes>) -> ResponseFuture {
-		match w_fut!(&self.chain).validate(true) {
+		let secp = match Secp256k1::with_caps(ContextFlag::Commit) {
+			Ok(s) => s,
+			Err(e) => {
+				return response(
+					StatusCode::INTERNAL_SERVER_ERROR,
+					format!("Secp error, {}", e),
+				)
+			}
+		};
+		match w_fut!(&self.chain).validate(&secp, true) {
 			Ok(_) => response(StatusCode::OK, "{}"),
 			Err(e) => response(
 				StatusCode::INTERNAL_SERVER_ERROR,
@@ -113,6 +125,7 @@ pub struct OutputHandler {
 impl OutputHandler {
 	pub fn get_outputs_v2(
 		&self,
+		secp: &Secp256k1,
 		commits: Option<Vec<String>>,
 		start_height: Option<u64>,
 		end_height: Option<u64>,
@@ -132,6 +145,7 @@ impl OutputHandler {
 			}
 			for commit in commits {
 				match get_output_v2(
+					secp,
 					&self.chain,
 					&commit,
 					include_proof.unwrap_or(false),
@@ -155,6 +169,7 @@ impl OutputHandler {
 		if let Some(start_height) = start_height {
 			if let Some(end_height) = end_height {
 				let block_output_batch = self.outputs_block_batch_v2(
+					secp,
 					start_height,
 					end_height,
 					include_proof.unwrap_or(false),
@@ -169,6 +184,7 @@ impl OutputHandler {
 	// allows traversal of utxo set
 	pub fn get_unspent_outputs(
 		&self,
+		secp: &Secp256k1,
 		start_index: u64,
 		end_index: Option<u64>,
 		mut max: u64,
@@ -195,6 +211,7 @@ impl OutputHandler {
 				.iter()
 				.map(|x| {
 					OutputPrintable::from_output(
+						secp,
 						x,
 						&chain,
 						None,
@@ -213,7 +230,10 @@ impl OutputHandler {
 
 		let query = must_get_query!(req);
 		let params = QueryParams::from(query);
-		params.process_multival_param("id", |id| commitments.push(id.to_owned()));
+		params.process_multival_param("id", |id| {
+			commitments.push(id.to_owned());
+			Ok::<(), Error>(())
+		})?;
 
 		let mut outputs: Vec<Output> = vec![];
 		for x in commitments {
@@ -236,6 +256,7 @@ impl OutputHandler {
 
 	fn outputs_at_height(
 		&self,
+		secp: &Secp256k1,
 		block_height: u64,
 		commitments: Vec<Commitment>,
 		include_proof: bool,
@@ -266,7 +287,14 @@ impl OutputHandler {
 			.iter()
 			.filter(|output| commitments.is_empty() || commitments.contains(&output.commitment()))
 			.map(|output| {
-				OutputPrintable::from_output(output, &chain, Some(&header), include_proof, true)
+				OutputPrintable::from_output(
+					secp,
+					output,
+					&chain,
+					Some(&header),
+					include_proof,
+					true,
+				)
 			})
 			.collect::<Result<Vec<_>, _>>()
 			.map_err(|e| Error::Internal(format!("chain read outputs from block error, {}", e)))?;
@@ -279,6 +307,7 @@ impl OutputHandler {
 
 	fn outputs_at_height_v2(
 		&self,
+		secp: &Secp256k1,
 		block_height: u64,
 		commitments: Vec<Commitment>,
 		include_rproof: bool,
@@ -311,6 +340,7 @@ impl OutputHandler {
 			.filter(|output| commitments.is_empty() || commitments.contains(&output.commitment()))
 			.map(|output| {
 				OutputPrintable::from_output(
+					secp,
 					output,
 					&chain,
 					Some(&header),
@@ -325,21 +355,21 @@ impl OutputHandler {
 	}
 
 	// returns outputs for a specified range of blocks
-	fn outputs_block_batch(&self, req: &Request<Bytes>) -> Result<Vec<BlockOutputs>, Error> {
+	fn outputs_block_batch(
+		&self,
+		secp: &Secp256k1,
+		req: &Request<Bytes>,
+	) -> Result<Vec<BlockOutputs>, Error> {
 		let mut commitments: Vec<Commitment> = vec![];
 
 		let query = must_get_query!(req);
 		let params = QueryParams::from(query);
 		params.process_multival_param("id", |id| {
-			if let Ok(x) = mwc_util::from_hex(id) {
-				commitments.push(Commitment::from_vec(x));
-			} else {
-				warn!(
-					"Outputs API unable to decode and skip id value form the HEX {}",
-					id
-				);
-			}
-		});
+			let x = mwc_util::from_hex(id)
+				.map_err(|e| Error::RequestError(format!("Invalid block id {}, {}", id, e)))?;
+			commitments.push(Commitment::from_vec(x)?);
+			Ok::<(), Error>(())
+		})?;
 		let start_height = parse_param!(params, "start_height", 1);
 		let end_height = parse_param!(params, "end_height", 1);
 		let include_rp = params.get("include_rp").is_some();
@@ -351,7 +381,7 @@ impl OutputHandler {
 
 		let mut return_vec = vec![];
 		for i in (start_height..=end_height).rev() {
-			if let Ok(res) = self.outputs_at_height(i, commitments.clone(), include_rp) {
+			if let Ok(res) = self.outputs_at_height(secp, i, commitments.clone(), include_rp) {
 				if !res.outputs.is_empty() {
 					return_vec.push(res);
 				}
@@ -364,6 +394,7 @@ impl OutputHandler {
 	// returns outputs for a specified range of blocks
 	fn outputs_block_batch_v2(
 		&self,
+		secp: &Secp256k1,
 		start_height: u64,
 		end_height: u64,
 		include_rproof: bool,
@@ -379,6 +410,7 @@ impl OutputHandler {
 		let mut return_vec: Vec<OutputPrintable> = vec![];
 		for i in (start_height..=end_height).rev() {
 			if let Ok(res) = self.outputs_at_height_v2(
+				secp,
 				i,
 				commitments.clone(),
 				include_rproof,
@@ -396,9 +428,19 @@ impl OutputHandler {
 
 impl Handler for OutputHandler {
 	fn get(&self, req: Request<Bytes>) -> ResponseFuture {
+		let secp = match Secp256k1::with_caps(ContextFlag::VerifyOnly) {
+			Ok(s) => s,
+			Err(e) => {
+				return response(
+					StatusCode::INTERNAL_SERVER_ERROR,
+					format!("failed to create secp instance: {}", e),
+				)
+			}
+		};
+
 		match right_path_element!(req) {
 			"byids" => result_to_response(self.outputs_by_ids(&req)),
-			"byheight" => result_to_response(self.outputs_block_batch(&req)),
+			"byheight" => result_to_response(self.outputs_block_batch(&secp, &req)),
 			_ => response(StatusCode::BAD_REQUEST, ""),
 		}
 	}
@@ -429,7 +471,7 @@ impl KernelHandler {
 				excess_v.len()
 			)));
 		}
-		let excess = Commitment::from_vec(excess_v);
+		let excess = Commitment::from_vec(excess_v)?;
 
 		let chain = w(&self.chain)?;
 
@@ -496,7 +538,7 @@ impl KernelHandler {
 				excess.len()
 			)));
 		}
-		let excess = Commitment::from_vec(excess);
+		let excess = Commitment::from_vec(excess)?;
 
 		let chain = w(&self.chain)?;
 		let kernel = chain
