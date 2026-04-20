@@ -229,7 +229,7 @@ where
 	K: Keychain,
 	B: ProofBuild,
 {
-	let mut kernel = TxKernel::with_features(secp, features)?;
+	let mut kernel = TxKernel::with_features(features)?;
 
 	// Construct the message to be signed.
 	let msg = kernel.msg_to_sign()?;

@@ -28,6 +28,7 @@ use mwc_core::pow::Difficulty;
 use mwc_core::{consensus, global, pow};
 use mwc_crates::chrono::Duration;
 use mwc_crates::secp;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{
 	BlindSum, ExtKeychain, ExtKeychainPath, Identifier, Keychain, SwitchCommitmentType,
 };
@@ -51,16 +52,28 @@ impl StatusAdapter {
 }
 
 impl ChainAdapter for StatusAdapter {
-	fn block_accepted(&self, _b: &Block, status: BlockStatus, _opts: Options) {
+	fn block_accepted(
+		&self,
+		_secp: &mut Secp256k1,
+		_b: &Block,
+		status: BlockStatus,
+		_opts: Options,
+	) {
 		*self.last_status.write().expect("RwLock failure") = Some(status);
 	}
 }
 
 /// Creates a `Chain` instance with `StatusAdapter` attached to it.
-fn setup_with_status_adapter(dir_name: &str, genesis: Block, adapter: Arc<StatusAdapter>) -> Chain {
+fn setup_with_status_adapter(
+	secp: &Secp256k1,
+	dir_name: &str,
+	genesis: Block,
+	adapter: Arc<StatusAdapter>,
+) -> Chain {
 	mwc_util::init_test_logger();
 	clean_output_dir(dir_name);
 	let chain = Chain::init(
+		secp,
 		0,
 		dir_name.to_string(),
 		adapter,
@@ -100,9 +113,9 @@ fn process_header(chain: &Chain, header: &BlockHeader) {
 }
 
 // Convenience wrapper for processing a block header on the test chain.
-fn process_block(chain: &Chain, block: &Block) {
+fn process_block(secp: &mut Secp256k1, chain: &Chain, block: &Block) {
 	chain
-		.process_block(block.clone(), Options::SKIP_POW)
+		.process_block(secp, block.clone(), Options::SKIP_POW)
 		.unwrap();
 }
 
@@ -120,26 +133,27 @@ fn process_block(chain: &Chain, block: &Block) {
 //
 #[test]
 fn test_block_a_block_b_block_b_fork_header_c_fork_block_c() {
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	let chain_dir = ".mwc.block_a_block_b_block_b_fork_header_c_fork_block_c";
 	clean_output_dir(chain_dir);
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let kc = ExtKeychain::from_random_seed(false).unwrap();
+	let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
 	let genesis = pow::mine_genesis_block(0).unwrap();
 	let last_status = RwLock::new(None);
 	let adapter = Arc::new(StatusAdapter::new(last_status));
-	let chain = setup_with_status_adapter(chain_dir, genesis.clone(), adapter.clone());
+	let chain = setup_with_status_adapter(&secp, chain_dir, genesis.clone(), adapter.clone());
 
-	let block_a = prepare_block(&kc, &chain.head_header().unwrap(), &chain, 1);
-	process_block(&chain, &block_a);
+	let block_a = prepare_block(&mut secp, &kc, &chain.head_header().unwrap(), &chain, 1);
+	process_block(&mut secp, &chain, &block_a);
 
-	let block_b = prepare_block(&kc, &block_a.header, &chain, 2);
-	let block_b_fork = prepare_block(&kc, &block_a.header, &chain, 2);
+	let block_b = prepare_block(&mut secp, &kc, &block_a.header, &chain, 2);
+	let block_b_fork = prepare_block(&mut secp, &kc, &block_a.header, &chain, 2);
 
-	process_block(&chain, &block_b);
-	process_block(&chain, &block_b_fork);
+	process_block(&mut secp, &chain, &block_b);
+	process_block(&mut secp, &chain, &block_b_fork);
 
-	let block_c = prepare_block(&kc, &block_b.header, &chain, 3);
+	let block_c = prepare_block(&mut secp, &kc, &block_b.header, &chain, 3);
 	process_header(&chain, &block_c.header);
 
 	assert_eq!(chain.head().unwrap(), Tip::from_header(&block_b.header));
@@ -148,7 +162,7 @@ fn test_block_a_block_b_block_b_fork_header_c_fork_block_c() {
 		Tip::from_header(&block_c.header)
 	);
 
-	process_block(&chain, &block_c);
+	process_block(&mut secp, &chain, &block_c);
 
 	assert_eq!(chain.head().unwrap(), Tip::from_header(&block_c.header));
 	assert_eq!(
@@ -173,26 +187,27 @@ fn test_block_a_block_b_block_b_fork_header_c_fork_block_c() {
 //
 #[test]
 fn test_block_a_block_b_block_b_fork_header_c_fork_block_c_fork() {
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	let chain_dir = ".mwc.block_a_block_b_block_b_fork_header_c_fork_block_c_fork";
 	clean_output_dir(chain_dir);
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let kc = ExtKeychain::from_random_seed(false).unwrap();
+	let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
 	let genesis = pow::mine_genesis_block(0).unwrap();
 	let last_status = RwLock::new(None);
 	let adapter = Arc::new(StatusAdapter::new(last_status));
-	let chain = setup_with_status_adapter(chain_dir, genesis.clone(), adapter.clone());
+	let chain = setup_with_status_adapter(&secp, chain_dir, genesis.clone(), adapter.clone());
 
-	let block_a = prepare_block(&kc, &chain.head_header().unwrap(), &chain, 1);
-	process_block(&chain, &block_a);
+	let block_a = prepare_block(&mut secp, &kc, &chain.head_header().unwrap(), &chain, 1);
+	process_block(&mut secp, &chain, &block_a);
 
-	let block_b = prepare_block(&kc, &block_a.header, &chain, 2);
-	let block_b_fork = prepare_block(&kc, &block_a.header, &chain, 2);
+	let block_b = prepare_block(&mut secp, &kc, &block_a.header, &chain, 2);
+	let block_b_fork = prepare_block(&mut secp, &kc, &block_a.header, &chain, 2);
 
-	process_block(&chain, &block_b);
-	process_block(&chain, &block_b_fork);
+	process_block(&mut secp, &chain, &block_b);
+	process_block(&mut secp, &chain, &block_b_fork);
 
-	let block_c_fork = prepare_block(&kc, &block_b_fork.header, &chain, 3);
+	let block_c_fork = prepare_block(&mut secp, &kc, &block_b_fork.header, &chain, 3);
 	process_header(&chain, &block_c_fork.header);
 
 	assert_eq!(chain.head().unwrap(), Tip::from_header(&block_b.header));
@@ -201,7 +216,7 @@ fn test_block_a_block_b_block_b_fork_header_c_fork_block_c_fork() {
 		Tip::from_header(&block_c_fork.header)
 	);
 
-	process_block(&chain, &block_c_fork);
+	process_block(&mut secp, &chain, &block_c_fork);
 
 	assert_eq!(
 		chain.head().unwrap(),
@@ -230,26 +245,27 @@ fn test_block_a_block_b_block_b_fork_header_c_fork_block_c_fork() {
 //
 #[test]
 fn test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c() {
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	let chain_dir = ".mwc.test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c";
 	clean_output_dir(chain_dir);
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let kc = ExtKeychain::from_random_seed(false).unwrap();
+	let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
 	let genesis = pow::mine_genesis_block(0).unwrap();
 	let last_status = RwLock::new(None);
 	let adapter = Arc::new(StatusAdapter::new(last_status));
-	let chain = setup_with_status_adapter(chain_dir, genesis.clone(), adapter.clone());
+	let chain = setup_with_status_adapter(&secp, chain_dir, genesis.clone(), adapter.clone());
 
-	let block_a = prepare_block(&kc, &chain.head_header().unwrap(), &chain, 1);
-	process_block(&chain, &block_a);
+	let block_a = prepare_block(&mut secp, &kc, &chain.head_header().unwrap(), &chain, 1);
+	process_block(&mut secp, &chain, &block_a);
 
-	let block_b = prepare_block(&kc, &block_a.header, &chain, 2);
-	let block_b_fork = prepare_block(&kc, &block_a.header, &chain, 2);
+	let block_b = prepare_block(&mut secp, &kc, &block_a.header, &chain, 2);
+	let block_b_fork = prepare_block(&mut secp, &kc, &block_a.header, &chain, 2);
 
 	process_header(&chain, &block_b.header);
 	process_header(&chain, &block_b_fork.header);
-	process_block(&chain, &block_b_fork);
-	process_block(&chain, &block_b);
+	process_block(&mut secp, &chain, &block_b_fork);
+	process_block(&mut secp, &chain, &block_b);
 
 	assert_eq!(
 		chain.header_head().unwrap(),
@@ -260,8 +276,8 @@ fn test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c() {
 		Tip::from_header(&block_b_fork.header)
 	);
 
-	let block_c = prepare_block(&kc, &block_b.header, &chain, 3);
-	process_block(&chain, &block_c);
+	let block_c = prepare_block(&mut secp, &kc, &block_b.header, &chain, 3);
+	process_block(&mut secp, &chain, &block_c);
 
 	assert_eq!(chain.head().unwrap(), Tip::from_header(&block_c.header));
 	assert_eq!(
@@ -287,26 +303,27 @@ fn test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c() {
 //
 #[test]
 fn test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c_fork() {
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	let chain_dir = ".mwc.test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c_fork";
 	clean_output_dir(chain_dir);
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let kc = ExtKeychain::from_random_seed(false).unwrap();
+	let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
 	let genesis = pow::mine_genesis_block(0).unwrap();
 	let last_status = RwLock::new(None);
 	let adapter = Arc::new(StatusAdapter::new(last_status));
-	let chain = setup_with_status_adapter(chain_dir, genesis.clone(), adapter.clone());
+	let chain = setup_with_status_adapter(&secp, chain_dir, genesis.clone(), adapter.clone());
 
-	let block_a = prepare_block(&kc, &chain.head_header().unwrap(), &chain, 1);
-	process_block(&chain, &block_a);
+	let block_a = prepare_block(&mut secp, &kc, &chain.head_header().unwrap(), &chain, 1);
+	process_block(&mut secp, &chain, &block_a);
 
-	let block_b = prepare_block(&kc, &block_a.header, &chain, 2);
-	let block_b_fork = prepare_block(&kc, &block_a.header, &chain, 2);
+	let block_b = prepare_block(&mut secp, &kc, &block_a.header, &chain, 2);
+	let block_b_fork = prepare_block(&mut secp, &kc, &block_a.header, &chain, 2);
 
 	process_header(&chain, &block_b.header);
 	process_header(&chain, &block_b_fork.header);
-	process_block(&chain, &block_b_fork);
-	process_block(&chain, &block_b);
+	process_block(&mut secp, &chain, &block_b_fork);
+	process_block(&mut secp, &chain, &block_b);
 
 	assert_eq!(
 		chain.header_head().unwrap(),
@@ -317,8 +334,8 @@ fn test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c_fork() {
 		Tip::from_header(&block_b_fork.header)
 	);
 
-	let block_c_fork = prepare_block(&kc, &block_b_fork.header, &chain, 3);
-	process_block(&chain, &block_c_fork);
+	let block_c_fork = prepare_block(&mut secp, &kc, &block_b_fork.header, &chain, 3);
+	process_block(&mut secp, &chain, &block_c_fork);
 
 	assert_eq!(
 		chain.head().unwrap(),
@@ -332,7 +349,6 @@ fn test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c_fork() {
 	clean_output_dir(chain_dir);
 }
 
-#[test]
 // This test creates a reorg at REORG_DEPTH by mining a block with difficulty that
 // exceeds original chain total difficulty.
 //
@@ -347,6 +363,7 @@ fn test_block_a_header_b_header_b_fork_block_b_fork_block_b_block_c_fork() {
 // difficulty:    1    |   24
 //                     |
 //                     \----< Fork point and chain reorg
+#[test]
 fn mine_reorg() {
 	// Test configuration
 	const NUM_BLOCKS_MAIN: u64 = 6; // Number of blocks to mine in main chain
@@ -354,24 +371,27 @@ fn mine_reorg() {
 
 	const DIR_NAME: &str = ".mwc_reorg";
 	clean_output_dir(DIR_NAME);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let kc = ExtKeychain::from_random_seed(false).unwrap();
+	let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
 
 	let genesis = pow::mine_genesis_block(0).unwrap();
 	{
 		// Create chain that reports last block status
 		let last_status = RwLock::new(None);
 		let adapter = Arc::new(StatusAdapter::new(last_status));
-		let chain = setup_with_status_adapter(DIR_NAME, genesis.clone(), adapter.clone());
+		let chain = setup_with_status_adapter(&secp, DIR_NAME, genesis.clone(), adapter.clone());
 
 		// Add blocks to main chain with gradually increasing difficulty
 		let mut prev = chain.head_header().unwrap();
 		for n in 1..=NUM_BLOCKS_MAIN {
-			let b = prepare_block(&kc, &prev, &chain, n);
+			let b = prepare_block(&mut secp, &kc, &prev, &chain, n);
 			prev = b.header.clone();
-			chain.process_block(b, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, b, Options::SKIP_POW)
+				.unwrap();
 		}
 
 		let head = chain.head().unwrap();
@@ -385,9 +405,11 @@ fn mine_reorg() {
 		let fork_head = chain
 			.get_header_by_height(NUM_BLOCKS_MAIN - REORG_DEPTH)
 			.unwrap();
-		let b = prepare_block(&kc, &fork_head, &chain, reorg_difficulty);
+		let b = prepare_block(&mut secp, &kc, &fork_head, &chain, reorg_difficulty);
 		let reorg_head = b.header.clone();
-		chain.process_block(b, Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, b, Options::SKIP_POW)
+			.unwrap();
 
 		// Check that reorg is correctly reported in block status
 		let fork_point = chain.get_header_by_height(1).unwrap();
@@ -415,25 +437,30 @@ fn mine_forks() {
 	clean_output_dir(".mwc2");
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	{
-		let chain = init_chain(".mwc2", pow::mine_genesis_block(0).unwrap());
-		let kc = ExtKeychain::from_random_seed(false).unwrap();
+		let chain = init_chain(&secp, ".mwc2", pow::mine_genesis_block(0).unwrap());
+		let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
 
 		// add a first block to not fork genesis
 		let prev = chain.head_header().unwrap();
-		let b = prepare_block(&kc, &prev, &chain, 2);
-		chain.process_block(b, Options::SKIP_POW).unwrap();
+		let b = prepare_block(&mut secp, &kc, &prev, &chain, 2);
+		chain
+			.process_block(&mut secp, b, Options::SKIP_POW)
+			.unwrap();
 
 		// mine and add a few blocks
 
 		for n in 1..4 {
 			// first block for one branch
 			let prev = chain.head_header().unwrap();
-			let b1 = prepare_block(&kc, &prev, &chain, 3 * n);
+			let b1 = prepare_block(&mut secp, &kc, &prev, &chain, 3 * n);
 
 			// process the first block to extend the chain
 			let bhash = b1.hash().unwrap();
-			chain.process_block(b1, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, b1, Options::SKIP_POW)
+				.unwrap();
 
 			// checking our new head
 			let head = chain.head().unwrap();
@@ -442,11 +469,13 @@ fn mine_forks() {
 			assert_eq!(head.prev_block_h, prev.hash().unwrap());
 
 			// 2nd block with higher difficulty for other branch
-			let b2 = prepare_block(&kc, &prev, &chain, 3 * n + 1);
+			let b2 = prepare_block(&mut secp, &kc, &prev, &chain, 3 * n + 1);
 
 			// process the 2nd block to build a fork with more work
 			let bhash = b2.hash().unwrap();
-			chain.process_block(b2, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, b2, Options::SKIP_POW)
+				.unwrap();
 
 			// checking head switch
 			let head = chain.head().unwrap();
@@ -464,34 +493,43 @@ fn mine_losing_fork() {
 	clean_output_dir(".mwc3");
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let kc = ExtKeychain::from_random_seed(false).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
 	{
-		let chain = init_chain(".mwc3", pow::mine_genesis_block(0).unwrap());
+		let chain = init_chain(&secp, ".mwc3", pow::mine_genesis_block(0).unwrap());
 
 		// add a first block we'll be forking from
 		let prev = chain.head_header().unwrap();
-		let b1 = prepare_block(&kc, &prev, &chain, 2);
+		let b1 = prepare_block(&mut secp, &kc, &prev, &chain, 2);
 		let b1head = b1.header.clone();
-		chain.process_block(b1, Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, b1, Options::SKIP_POW)
+			.unwrap();
 
 		// prepare the 2 successor, sibling blocks, one with lower diff
-		let b2 = prepare_block(&kc, &b1head, &chain, 4);
+		let b2 = prepare_block(&mut secp, &kc, &b1head, &chain, 4);
 		let b2head = b2.header.clone();
-		let bfork = prepare_block(&kc, &b1head, &chain, 3);
+		let bfork = prepare_block(&mut secp, &kc, &b1head, &chain, 3);
 
 		// add higher difficulty first, prepare its successor, then fork
 		// with lower diff
-		chain.process_block(b2, Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, b2, Options::SKIP_POW)
+			.unwrap();
 		assert_eq!(
 			chain.head_header().unwrap().hash().unwrap(),
 			b2head.hash().unwrap()
 		);
-		let b3 = prepare_block(&kc, &b2head, &chain, 5);
-		chain.process_block(bfork, Options::SKIP_POW).unwrap();
+		let b3 = prepare_block(&mut secp, &kc, &b2head, &chain, 5);
+		chain
+			.process_block(&mut secp, bfork, Options::SKIP_POW)
+			.unwrap();
 
 		// adding the successor
 		let b3head = b3.header.clone();
-		chain.process_block(b3, Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, b3, Options::SKIP_POW)
+			.unwrap();
 		assert_eq!(
 			chain.head_header().unwrap().hash().unwrap(),
 			b3head.hash().unwrap()
@@ -506,21 +544,24 @@ fn longer_fork() {
 	clean_output_dir(".mwc4");
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let kc = ExtKeychain::from_random_seed(false).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
 	// to make it easier to compute the txhashset roots in the test, we
 	// prepare 2 chains, the 2nd will be have the forked blocks we can
 	// then send back on the 1st
 	let genesis = pow::mine_genesis_block(0).unwrap();
 	{
-		let chain = init_chain(".mwc4", genesis.clone());
+		let chain = init_chain(&secp, ".mwc4", genesis.clone());
 
 		// add blocks to both chains, 20 on the main one, only the first 5
 		// for the forked chain
 		let mut prev = chain.head_header().unwrap();
 		for n in 0..10 {
-			let b = prepare_block(&kc, &prev, &chain, 2 * n + 2);
+			let b = prepare_block(&mut secp, &kc, &prev, &chain, 2 * n + 2);
 			prev = b.header.clone();
-			chain.process_block(b, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, b, Options::SKIP_POW)
+				.unwrap();
 		}
 
 		let forked_block = chain.get_header_by_height(5).unwrap();
@@ -531,9 +572,11 @@ fn longer_fork() {
 
 		let mut prev = forked_block;
 		for n in 0..7 {
-			let b = prepare_block(&kc, &prev, &chain, 2 * n + 11);
+			let b = prepare_block(&mut secp, &kc, &prev, &chain, 2 * n + 11);
 			prev = b.header.clone();
-			chain.process_block(b, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, b, Options::SKIP_POW)
+				.unwrap();
 		}
 
 		let new_head = prev;
@@ -554,27 +597,32 @@ fn spend_rewind_spend() {
 	mwc_util::init_test_logger();
 	let chain_dir = ".mwc_spend_rewind_spend";
 	clean_output_dir(chain_dir);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 
 	{
-		let chain = init_chain(chain_dir, pow::mine_genesis_block(0).unwrap());
+		let chain = init_chain(&secp, chain_dir, pow::mine_genesis_block(0).unwrap());
 		let prev = chain.head_header().unwrap();
-		let kc = ExtKeychain::from_random_seed(false).unwrap();
-		let pb = ProofBuilder::new(&kc).unwrap();
+		let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let pb = ProofBuilder::new(&secp, &kc).unwrap();
 
 		let mut head = prev;
 
 		// mine the first block and keep track of the block_hash
 		// so we can spend the coinbase later
-		let b = prepare_block_key_idx(&kc, &head, &chain, 2, 1);
+		let b = prepare_block_key_idx(&mut secp, &kc, &head, &chain, 2, 1);
 		assert!(b.outputs()[0].is_coinbase());
 		head = b.header.clone();
-		chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, b.clone(), Options::SKIP_POW)
+			.unwrap();
 
 		// now mine three further blocks
 		for n in 3..6 {
-			let b = prepare_block(&kc, &head, &chain, n);
+			let b = prepare_block(&mut secp, &kc, &head, &chain, n);
 			head = b.header.clone();
-			chain.process_block(b, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, b, Options::SKIP_POW)
+				.unwrap();
 		}
 
 		// Make a note of this header as we will rewind back to here later.
@@ -586,6 +634,7 @@ fn spend_rewind_spend() {
 			.unwrap();
 
 		let tx1 = build::transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 20000.into() },
 			&[
 				build::coinbase_input(consensus::MWC_FIRST_GROUP_REWARD, key_id_coinbase.clone()),
@@ -596,24 +645,30 @@ fn spend_rewind_spend() {
 		)
 		.unwrap();
 
-		let b = prepare_block_tx(&kc, &head, &chain, 6, &[tx1.clone()]);
+		let b = prepare_block_tx(&mut secp, &kc, &head, &chain, 6, &[tx1.clone()]);
 		head = b.header.clone();
-		chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
-		chain.validate(false).unwrap();
+		chain
+			.process_block(&mut secp, b.clone(), Options::SKIP_POW)
+			.unwrap();
+		chain.validate(&secp, false).unwrap();
 
 		// Now mine another block, reusing the private key for the coinbase we just spent.
 		{
-			let b = prepare_block_key_idx(&kc, &head, &chain, 7, 1);
+			let b = prepare_block_key_idx(&mut secp, &kc, &head, &chain, 7, 1);
 			//due to recent change of checking output against spent output, this process will fail.
-			assert!(chain.process_block(b, Options::SKIP_POW).is_err());
+			assert!(chain
+				.process_block(&mut secp, b, Options::SKIP_POW)
+				.is_err());
 		}
 
 		// Now mine a competing block also spending the same coinbase output from earlier.
 		// Rewind back prior to the tx that spends it to "unspend" it.
 		{
-			let b = prepare_block_tx(&kc, &rewind_to, &chain, 6, &[tx1]);
-			chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
-			chain.validate(false).unwrap();
+			let b = prepare_block_tx(&mut secp, &kc, &rewind_to, &chain, 6, &[tx1]);
+			chain
+				.process_block(&mut secp, b.clone(), Options::SKIP_POW)
+				.unwrap();
+			chain.validate(&secp, false).unwrap();
 		}
 	}
 
@@ -626,28 +681,33 @@ fn spend_in_fork_and_compact() {
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	mwc_util::init_test_logger();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	{
-		let chain = init_chain(".mwc6", pow::mine_genesis_block(0).unwrap());
+		let chain = init_chain(&secp, ".mwc6", pow::mine_genesis_block(0).unwrap());
 		let prev = chain.head_header().unwrap();
-		let kc = ExtKeychain::from_random_seed(false).unwrap();
-		let pb = ProofBuilder::new(&kc).unwrap();
+		let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let pb = ProofBuilder::new(&secp, &kc).unwrap();
 
 		let mut fork_head = prev;
 
 		// mine the first block and keep track of the block_hash
 		// so we can spend the coinbase later
-		let b = prepare_block(&kc, &fork_head, &chain, 2);
+		let b = prepare_block(&mut secp, &kc, &fork_head, &chain, 2);
 		assert!(b.outputs()[0].is_coinbase());
 		fork_head = b.header.clone();
-		chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, b.clone(), Options::SKIP_POW)
+			.unwrap();
 
 		//only mine 2 blocks because from height 6 it will be header version 3 and it
 		//will trigger replay attack check.
 		for n in 3..5 {
 			//only mine 2 blocks because from height 6 it will be header version 3 and it
-			let b = prepare_block(&kc, &fork_head, &chain, n);
+			let b = prepare_block(&mut secp, &kc, &fork_head, &chain, n);
 			fork_head = b.header.clone();
-			chain.process_block(b, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, b, Options::SKIP_POW)
+				.unwrap();
 		}
 
 		// Check the height of the "fork block".
@@ -661,6 +721,7 @@ fn spend_in_fork_and_compact() {
 			.unwrap();
 
 		let tx1 = build::transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 20000.into() },
 			&[
 				build::coinbase_input(consensus::MWC_FIRST_GROUP_REWARD, key_id2.clone()),
@@ -671,14 +732,15 @@ fn spend_in_fork_and_compact() {
 		)
 		.unwrap();
 
-		let next = prepare_block_tx(&kc, &fork_head, &chain, 7, &[tx1.clone()]);
+		let next = prepare_block_tx(&mut secp, &kc, &fork_head, &chain, 7, &[tx1.clone()]);
 		let prev_main = next.header.clone();
 		chain
-			.process_block(next.clone(), Options::SKIP_POW)
+			.process_block(&mut secp, next.clone(), Options::SKIP_POW)
 			.unwrap();
-		chain.validate(false).unwrap();
+		chain.validate(&secp, false).unwrap();
 
 		let tx2 = build::transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 20000.into() },
 			&[
 				build::input(consensus::MWC_FIRST_GROUP_REWARD - 20000, key_id30.clone()),
@@ -689,12 +751,14 @@ fn spend_in_fork_and_compact() {
 		)
 		.unwrap();
 
-		let next = prepare_block_tx(&kc, &prev_main, &chain, 9, &[tx2.clone()]);
+		let next = prepare_block_tx(&mut secp, &kc, &prev_main, &chain, 9, &[tx2.clone()]);
 		let prev_main = next.header.clone();
-		chain.process_block(next, Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, next, Options::SKIP_POW)
+			.unwrap();
 
 		// Full chain validation for completeness.
-		chain.validate(false).unwrap();
+		chain.validate(&secp, false).unwrap();
 		// check state
 		let head = chain.head_header().unwrap();
 		assert_eq!(head.height, 5);
@@ -709,15 +773,19 @@ fn spend_in_fork_and_compact() {
 			.is_none());
 
 		// mine 2 forked blocks from the first
-		let fork = prepare_block_tx(&kc, &fork_head, &chain, 6, &[tx1.clone()]);
+		let fork = prepare_block_tx(&mut secp, &kc, &fork_head, &chain, 6, &[tx1.clone()]);
 		let prev_fork = fork.header.clone();
-		chain.process_block(fork, Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, fork, Options::SKIP_POW)
+			.unwrap();
 
-		let fork_next = prepare_block_tx(&kc, &prev_fork, &chain, 8, &[tx2.clone()]);
+		let fork_next = prepare_block_tx(&mut secp, &kc, &prev_fork, &chain, 8, &[tx2.clone()]);
 		let prev_fork = fork_next.header.clone();
-		chain.process_block(fork_next, Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, fork_next, Options::SKIP_POW)
+			.unwrap();
 
-		chain.validate(false).unwrap();
+		chain.validate(&secp, false).unwrap();
 
 		// check state
 		let head = chain.head_header().unwrap();
@@ -733,10 +801,12 @@ fn spend_in_fork_and_compact() {
 			.is_none());
 
 		// make the fork win
-		let fork_next = prepare_block(&kc, &prev_fork, &chain, 10);
+		let fork_next = prepare_block(&mut secp, &kc, &prev_fork, &chain, 10);
 		let prev_fork = fork_next.header.clone();
-		chain.process_block(fork_next, Options::SKIP_POW).unwrap();
-		chain.validate(false).unwrap();
+		chain
+			.process_block(&mut secp, fork_next, Options::SKIP_POW)
+			.unwrap();
+		chain.validate(&secp, false).unwrap();
 
 		// check state
 		let head = chain.head_header().unwrap();
@@ -754,16 +824,18 @@ fn spend_in_fork_and_compact() {
 		// add 20 blocks to go past the test horizon
 		let mut prev = prev_fork;
 		for n in 0..20 {
-			let next = prepare_block(&kc, &prev, &chain, 11 + n);
+			let next = prepare_block(&mut secp, &kc, &prev, &chain, 11 + n);
 			prev = next.header.clone();
-			chain.process_block(next, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, next, Options::SKIP_POW)
+				.unwrap();
 		}
 
-		chain.validate(false).unwrap();
+		chain.validate(&secp, false).unwrap();
 		if let Err(e) = chain.compact() {
 			panic!("Error compacting chain: {:?}", e);
 		}
-		if let Err(e) = chain.validate(false) {
+		if let Err(e) = chain.validate(&secp, false) {
 			panic!("Validation error after compacting chain: {:?}", e);
 		}
 	}
@@ -778,13 +850,15 @@ fn output_header_mappings() {
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	mwc_util::init_test_logger();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	{
 		clean_output_dir(".mwc_header_for_output");
 		let chain = init_chain(
+			&secp,
 			".mwc_header_for_output",
 			pow::mine_genesis_block(0).unwrap(),
 		);
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 		let mut reward_outputs = vec![];
 
 		let mut cache_values = VecDeque::new();
@@ -803,12 +877,12 @@ fn output_header_mappings() {
 			let reward = libtx::reward::output(
 				0,
 				&keychain,
-				&libtx::ProofBuilder::new(&keychain).unwrap(),
+				&libtx::ProofBuilder::new(&secp, &keychain).unwrap(),
 				&pk,
 				0,
 				false,
 				prev.height + 1,
-				chain.secp(),
+				&mut secp,
 			)
 			.unwrap();
 			reward_outputs.push(reward.0.clone());
@@ -818,13 +892,13 @@ fn output_header_mappings() {
 				&[],
 				next_header_info.clone().difficulty,
 				reward,
-				chain.secp(),
+				&mut secp,
 			)
 			.unwrap();
 			b.header.timestamp = prev.timestamp + Duration::seconds(60);
 			b.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-			chain.set_txhashset_roots(&mut b).unwrap();
+			chain.set_txhashset_roots(&secp, &mut b).unwrap();
 
 			let edge_bits = if n == 2 {
 				global::min_edge_bits(0) + 1
@@ -842,14 +916,14 @@ fn output_header_mappings() {
 			.unwrap();
 			b.header.pow.proof.edge_bits = edge_bits;
 
-			chain.process_block(b, Options::MINE).unwrap();
+			chain.process_block(&mut secp, b, Options::MINE).unwrap();
 
 			let header_for_output = chain
 				.get_header_for_output(reward_outputs[n - 1].commitment())
 				.unwrap();
 			assert_eq!(header_for_output.height, n as u64);
 
-			chain.validate(false).unwrap();
+			chain.validate(&secp, false).unwrap();
 		}
 
 		// Check all output positions are as expected
@@ -879,16 +953,17 @@ where
 			// TODO: proper support for different switch commitment schemes
 			let switch = SwitchCommitmentType::Regular;
 
-			let commit = build.keychain.commit(value, &key_id, switch)?;
+			let commit = build.keychain.commit(build.secp, value, &key_id, switch)?;
 
 			// invert commitment
-			let commit = build.keychain.secp().commit_sum(vec![], vec![commit])?;
+			let commit = build.secp.commit_sum(vec![], vec![commit])?;
 
 			eprintln!("Building output: {}, {:?}", value, commit);
 
 			// build a proof with a rangeproof of 0 as a placeholder
 			// the test will replace this later
 			let proof = proof::create(
+				build.secp,
 				build.keychain,
 				build.builder,
 				0,
@@ -914,27 +989,32 @@ fn test_overflow_cached_rangeproof() {
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	mwc_util::init_test_logger();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	{
-		let chain = init_chain(".mwc_overflow", pow::mine_genesis_block(0).unwrap());
+		let chain = init_chain(&secp, ".mwc_overflow", pow::mine_genesis_block(0).unwrap());
 		let prev = chain.head_header().unwrap();
-		let kc = ExtKeychain::from_random_seed(false).unwrap();
-		let pb = ProofBuilder::new(&kc).unwrap();
+		let kc = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let pb = ProofBuilder::new(&secp, &kc).unwrap();
 
 		let mut head = prev;
 
 		// mine the first block and keep track of the block_hash
 		// so we can spend the coinbase later
-		let b = prepare_block(&kc, &head, &chain, 2);
+		let b = prepare_block(&mut secp, &kc, &head, &chain, 2);
 
 		assert!(b.outputs()[0].is_coinbase());
 		head = b.header.clone();
-		chain.process_block(b.clone(), Options::SKIP_POW).unwrap();
+		chain
+			.process_block(&mut secp, b.clone(), Options::SKIP_POW)
+			.unwrap();
 
 		// now mine three further blocks
 		for n in 3..6 {
-			let b = prepare_block(&kc, &head, &chain, n);
+			let b = prepare_block(&mut secp, &kc, &head, &chain, n);
 			head = b.header.clone();
-			chain.process_block(b, Options::SKIP_POW).unwrap();
+			chain
+				.process_block(&mut secp, b, Options::SKIP_POW)
+				.unwrap();
 		}
 
 		// create a few keys for use in txns
@@ -951,6 +1031,7 @@ fn test_overflow_cached_rangeproof() {
 
 		// build a regular transaction so we have a rangeproof to copy
 		let tx1 = build::transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 20000.into() },
 			&[
 				build::coinbase_input(
@@ -968,16 +1049,17 @@ fn test_overflow_cached_rangeproof() {
 		.unwrap();
 
 		// mine block with tx1
-		let next = prepare_block_tx(&kc, &head, &chain, 7, &[tx1.clone()]);
+		let next = prepare_block_tx(&mut secp, &kc, &head, &chain, 7, &[tx1.clone()]);
 		let prev_main = next.header.clone();
 		chain
-			.process_block(next.clone(), Options::SKIP_POW)
+			.process_block(&mut secp, next.clone(), Options::SKIP_POW)
 			.unwrap();
-		chain.validate(false).unwrap();
+		chain.validate(&secp, false).unwrap();
 
 		// create a second tx that contains a negative output
 		// and a positive output for 1m mwc
 		let mut tx2 = build::transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 0.into() },
 			&[
 				build::input(
@@ -1005,10 +1087,10 @@ fn test_overflow_cached_rangeproof() {
 			tx2.body.outputs[i].proof = last_rp;
 		}
 
-		let next = prepare_block_tx(&kc, &prev_main, &chain, 8, &[tx2.clone()]);
+		let next = prepare_block_tx(&mut secp, &kc, &prev_main, &chain, 8, &[tx2.clone()]);
 		// process_block fails with verifier_cache disabled or with correct verifier_cache
 		// implementations
-		let res = chain.process_block(next, Options::SKIP_POW);
+		let res = chain.process_block(&mut secp, next, Options::SKIP_POW);
 
 		assert_eq!(
 			res.unwrap_err(),
@@ -1021,15 +1103,22 @@ fn test_overflow_cached_rangeproof() {
 }
 
 // Use diff as both diff *and* key_idx for convenience (deterministic private key for test blocks)
-fn prepare_block<K>(kc: &K, prev: &BlockHeader, chain: &Chain, diff: u64) -> Block
+fn prepare_block<K>(
+	secp: &mut Secp256k1,
+	kc: &K,
+	prev: &BlockHeader,
+	chain: &Chain,
+	diff: u64,
+) -> Block
 where
 	K: Keychain,
 {
 	let key_idx = diff as u32;
-	prepare_block_key_idx(kc, prev, chain, diff, key_idx)
+	prepare_block_key_idx(secp, kc, prev, chain, diff, key_idx)
 }
 
 fn prepare_block_key_idx<K>(
+	secp: &mut Secp256k1,
 	kc: &K,
 	prev: &BlockHeader,
 	chain: &Chain,
@@ -1039,13 +1128,14 @@ fn prepare_block_key_idx<K>(
 where
 	K: Keychain,
 {
-	let mut b = prepare_block_nosum(kc, prev, diff, key_idx, &[]);
-	chain.set_txhashset_roots(&mut b).unwrap();
+	let mut b = prepare_block_nosum(secp, kc, prev, diff, key_idx, &[]);
+	chain.set_txhashset_roots(secp, &mut b).unwrap();
 	b
 }
 
 // Use diff as both diff *and* key_idx for convenience (deterministic private key for test blocks)
 fn prepare_block_tx<K>(
+	secp: &mut Secp256k1,
 	kc: &K,
 	prev: &BlockHeader,
 	chain: &Chain,
@@ -1056,10 +1146,11 @@ where
 	K: Keychain,
 {
 	let key_idx = diff as u32;
-	prepare_block_tx_key_idx(kc, prev, chain, diff, key_idx, txs)
+	prepare_block_tx_key_idx(secp, kc, prev, chain, diff, key_idx, txs)
 }
 
 fn prepare_block_tx_key_idx<K>(
+	secp: &mut Secp256k1,
 	kc: &K,
 	prev: &BlockHeader,
 	chain: &Chain,
@@ -1070,12 +1161,13 @@ fn prepare_block_tx_key_idx<K>(
 where
 	K: Keychain,
 {
-	let mut b = prepare_block_nosum(kc, prev, diff, key_idx, txs);
-	chain.set_txhashset_roots(&mut b).unwrap();
+	let mut b = prepare_block_nosum(secp, kc, prev, diff, key_idx, txs);
+	chain.set_txhashset_roots(secp, &mut b).unwrap();
 	b
 }
 
 fn prepare_block_nosum<K>(
+	secp: &mut Secp256k1,
 	kc: &K,
 	prev: &BlockHeader,
 	diff: u64,
@@ -1094,15 +1186,15 @@ where
 	let reward = libtx::reward::output(
 		0,
 		kc,
-		&libtx::ProofBuilder::new(kc).unwrap(),
+		&libtx::ProofBuilder::new(secp, kc).unwrap(),
 		&key_id,
 		fees,
 		false,
 		prev.height + 1,
-		kc.secp(),
+		secp,
 	)
 	.unwrap();
-	let mut b = match Block::new(0, prev, txs, Difficulty::from_num(diff), reward, kc.secp()) {
+	let mut b = match Block::new(0, prev, txs, Difficulty::from_num(diff), reward, secp) {
 		Err(e) => panic!("{:?}", e),
 		Ok(b) => b,
 	};
@@ -1118,7 +1210,9 @@ fn actual_diff_iter_output() {
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	let genesis_block = pow::mine_genesis_block(0).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	let chain = Chain::init(
+		&secp,
 		0,
 		"../.mwc".to_string(),
 		Arc::new(NoopAdapter {}),

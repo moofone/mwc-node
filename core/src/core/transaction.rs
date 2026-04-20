@@ -798,24 +798,18 @@ impl TxKernel {
 	}
 
 	/// Build an empty tx kernel with zero values.
-	pub fn empty(secp: &Secp256k1) -> Result<TxKernel, Error> {
-		TxKernel::with_features(
-			secp,
-			KernelFeatures::Plain {
-				fee: FeeFields::zero(),
-			},
-		)
+	pub fn empty() -> Result<TxKernel, Error> {
+		TxKernel::with_features(KernelFeatures::Plain {
+			fee: FeeFields::zero(),
+		})
 	}
 
 	/// Build an empty tx kernel with the provided kernel features.
-	pub fn with_features(secp: &Secp256k1, features: KernelFeatures) -> Result<TxKernel, Error> {
+	pub fn with_features(features: KernelFeatures) -> Result<TxKernel, Error> {
 		Ok(TxKernel {
 			features,
 			excess: Commitment::from_vec(vec![0; constants::PEDERSEN_COMMITMENT_SIZE])?,
-			excess_sig: secp::AggSigSignature::from_raw_data(
-				secp,
-				&[0; constants::AGG_SIGNATURE_SIZE],
-			)?,
+			excess_sig: secp::AggSigSignature::blank(),
 		})
 	}
 }
@@ -2353,7 +2347,21 @@ mod test {
 	use crate::core::hash::Hash;
 	use crate::core::id::{ShortId, ShortIdentifiable};
 	use keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
-	use mwc_crates::secp::ContextFlag;
+	use mwc_crates::secp::{AggSigSignature, ContextFlag};
+
+	// For ser/deser signature must be valid. One form floo genesis should work
+	fn get_test_valid_signature(secp: &Secp256k1) -> AggSigSignature {
+		AggSigSignature::from_raw_data(
+			&secp,
+			&[
+				206, 29, 151, 239, 47, 44, 219, 103, 100, 240, 76, 52, 231, 174, 149, 129, 237,
+				164, 234, 60, 232, 149, 90, 94, 161, 93, 131, 148, 120, 81, 161, 155, 170, 177,
+				250, 64, 66, 25, 44, 82, 164, 227, 150, 5, 10, 166, 52, 150, 22, 179, 15, 50, 81,
+				15, 114, 9, 52, 239, 234, 80, 82, 118, 146, 30,
+			],
+		)
+		.unwrap()
+	}
 
 	#[test]
 	fn test_plain_kernel_ser_deser() {
@@ -2364,8 +2372,7 @@ mod test {
 			.commit(&secp, 5, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 
-		// just some bytes for testing ser/deser
-		let sig = secp::AggSigSignature::from_raw_data(&secp, &[0; 64]).unwrap();
+		let sig = get_test_valid_signature(&secp);
 
 		let kernel = TxKernel {
 			features: KernelFeatures::Plain { fee: 10.into() },
@@ -2407,8 +2414,7 @@ mod test {
 			.commit(&secp, 5, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 
-		// just some bytes for testing ser/deser
-		let sig = secp::AggSigSignature::from_raw_data(&secp, &[0; 64]).unwrap();
+		let sig = get_test_valid_signature(&secp);
 
 		// now check a kernel with lock_height serialize/deserialize correctly
 		let kernel = TxKernel {
@@ -2455,8 +2461,7 @@ mod test {
 			.commit(&secp, 5, &key_id, SwitchCommitmentType::Regular)
 			.unwrap();
 
-		// just some bytes for testing ser/deser
-		let sig = secp::AggSigSignature::from_raw_data(&secp, &[0; 64]).unwrap();
+		let sig = get_test_valid_signature(&secp);
 
 		// now check an NRD kernel will serialize/deserialize correctly
 		let kernel = TxKernel {
@@ -2499,13 +2504,10 @@ mod test {
 		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 		let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 
-		let mut kernel = TxKernel::with_features(
-			&secp,
-			KernelFeatures::NoRecentDuplicate {
-				fee: 10.into(),
-				relative_height: NRDRelativeHeight(100),
-			},
-		)
+		let mut kernel = TxKernel::with_features(KernelFeatures::NoRecentDuplicate {
+			fee: 10.into(),
+			relative_height: NRDRelativeHeight(100),
+		})
 		.unwrap();
 
 		// Construct the message to be signed.

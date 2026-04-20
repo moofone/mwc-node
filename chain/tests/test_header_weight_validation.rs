@@ -27,10 +27,11 @@ use mwc_core::{
 	pow,
 };
 use mwc_crates::chrono::Duration;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{ExtKeychain, ExtKeychainPath, Keychain};
 
-fn build_block(chain: &Chain) -> Block {
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
+fn build_block(secp: &mut Secp256k1, chain: &Chain) -> Block {
+	let keychain = ExtKeychain::from_random_seed(secp, false).unwrap();
 	let pk = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 
 	let mut cache_values = VecDeque::new();
@@ -40,12 +41,12 @@ fn build_block(chain: &Chain) -> Block {
 	let reward = reward::output(
 		0,
 		&keychain,
-		&ProofBuilder::new(&keychain).unwrap(),
+		&ProofBuilder::new(secp, &keychain).unwrap(),
 		&pk,
 		0,
 		false,
 		prev.height + 1,
-		keychain.secp(),
+		secp,
 	)
 	.unwrap();
 	let mut block = Block::new(
@@ -54,14 +55,14 @@ fn build_block(chain: &Chain) -> Block {
 		&[],
 		next_header_info.clone().difficulty,
 		reward,
-		keychain.secp(),
+		secp,
 	)
 	.unwrap();
 
 	block.header.timestamp = prev.timestamp + Duration::seconds(60);
 	block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-	chain.set_txhashset_roots(&mut block).unwrap();
+	chain.set_txhashset_roots(secp, &mut block).unwrap();
 
 	let edge_bits = global::min_edge_bits(0);
 	block.header.pow.proof.edge_bits = edge_bits;
@@ -83,8 +84,9 @@ fn test_header_weight_validation() {
 	clean_output_dir(chain_dir);
 	let chain = mine_chain(chain_dir, 5);
 	assert_eq!(chain.head().unwrap().height, 4);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 
-	let block = build_block(&chain);
+	let block = build_block(&mut secp, &chain);
 	let mut header = block.header;
 
 	// Artificially set the output_mmr_size too large for a valid block.

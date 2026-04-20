@@ -19,6 +19,7 @@ pub mod common;
 use crate::common::*;
 use mwc_core::core::hash::Hashed;
 use mwc_core::global;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{ExtKeychain, Keychain};
 use std::sync::Arc;
 
@@ -28,14 +29,14 @@ fn test_block_building_max_weight() {
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	global::set_local_accept_fee_base(1);
-
-	let keychain: ExtKeychain = Keychain::from_random_seed(false).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain: ExtKeychain = Keychain::from_random_seed(&secp, false).unwrap();
 
 	let db_root = "target/.block_max_weight";
 	clean_output_dir(db_root.into());
 
 	let genesis = genesis_block(&keychain);
-	let chain = Arc::new(init_chain(db_root, genesis));
+	let chain = Arc::new(init_chain(&secp, db_root, genesis));
 
 	// Initialize a new pool with our chain adapter.
 	let mut pool = init_transaction_pool(Arc::new(ChainAdapter {
@@ -43,20 +44,21 @@ fn test_block_building_max_weight() {
 	}));
 
 	// mine past HF4 to see effect of set_local_accept_fee_base
-	add_some_blocks(&chain, 4 * 3, &keychain);
+	add_some_blocks(&mut secp, &chain, 4 * 3, &keychain);
 
 	let header_1 = chain.get_header_by_height(1).unwrap();
 
 	// Now create tx to spend an early coinbase (now matured).
 	// Provides us with some useful outputs to test with.
 	let initial_tx = test_transaction_spending_coinbase(
+		&mut secp,
 		&keychain,
 		&header_1,
 		vec![1_000_000, 2_000_000, 3_000_000, 10_000_000],
 	);
 
 	// Mine that initial tx so we can spend it with multiple txs.
-	add_block(&chain, &[initial_tx], &keychain);
+	add_block(&mut secp, &chain, &[initial_tx], &keychain);
 
 	let header = chain.head_header().unwrap();
 
@@ -64,15 +66,26 @@ fn test_block_building_max_weight() {
 	// We will build a block from a subset of these.
 	let txs = vec![
 		test_transaction(
+			&mut secp,
 			&keychain,
 			vec![10_000_000],
 			vec![3_900_000, 1_300_000, 1_200_000, 1_100_000],
 		),
-		test_transaction(&keychain, vec![1_000_000], vec![900_000, 10_000]),
-		test_transaction(&keychain, vec![900_000], vec![800_000, 20_000]),
-		test_transaction(&keychain, vec![2_000_000], vec![1_970_000]),
-		test_transaction(&keychain, vec![3_000_000], vec![2_900_000, 30_000]),
-		test_transaction(&keychain, vec![2_900_000], vec![2_800_000, 40_000]),
+		test_transaction(&mut secp, &keychain, vec![1_000_000], vec![900_000, 10_000]),
+		test_transaction(&mut secp, &keychain, vec![900_000], vec![800_000, 20_000]),
+		test_transaction(&mut secp, &keychain, vec![2_000_000], vec![1_970_000]),
+		test_transaction(
+			&mut secp,
+			&keychain,
+			vec![3_000_000],
+			vec![2_900_000, 30_000],
+		),
+		test_transaction(
+			&mut secp,
+			&keychain,
+			vec![2_900_000],
+			vec![2_800_000, 40_000],
+		),
 	];
 
 	// Fees and weights of our original txs in insert order.
@@ -91,7 +104,7 @@ fn test_block_building_max_weight() {
 
 	// Populate our txpool with the txs.
 	for tx in txs {
-		pool.add_to_pool(test_source(), tx, false, &header, chain.secp())
+		pool.add_to_pool(test_source(), tx, false, &header, &mut secp)
 			.unwrap();
 	}
 
@@ -100,7 +113,7 @@ fn test_block_building_max_weight() {
 
 	// // Prepare some "mineable" txs from the txpool.
 	// // Note: We cannot fit all the txs from the txpool into a block.
-	let txs = pool.prepare_mineable_transactions(chain.secp()).unwrap();
+	let txs = pool.prepare_mineable_transactions(&mut secp).unwrap();
 
 	// Fees and weights of the "mineable" txs.
 	assert_eq!(
@@ -116,7 +129,7 @@ fn test_block_building_max_weight() {
 		[28409, 1956, 1739, 1521]
 	);
 
-	add_block(&chain, &txs, &keychain);
+	add_block(&mut secp, &chain, &txs, &keychain);
 	let block = chain
 		.get_block(&chain.head().unwrap().hash().unwrap())
 		.unwrap();
@@ -128,7 +141,7 @@ fn test_block_building_max_weight() {
 
 	// Now reconcile the transaction pool with the new block
 	// and check the resulting contents of the pool are what we expect.
-	pool.reconcile_block(&block, chain.secp()).unwrap();
+	pool.reconcile_block(&block, &mut secp).unwrap();
 
 	// We should still have 2 tx in the pool after accepting the new block.
 	// This one exceeded the max block weight when building the block so

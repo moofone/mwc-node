@@ -20,6 +20,7 @@ use mwc_core::global::{self, ChainTypes};
 use mwc_core::libtx::{self, build, ProofBuilder};
 use mwc_core::{consensus, pow};
 use mwc_crates::chrono::Duration;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{ExtKeychain, ExtKeychainPath, Keychain};
 use std::collections::{HashSet, VecDeque};
 use std::fs;
@@ -36,11 +37,13 @@ fn test_coinbase_maturity() {
 	clean_output_dir(chain_dir);
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 
 	let genesis_block = pow::mine_genesis_block(0).unwrap();
 
 	{
 		let chain = mwc_chain::Chain::init(
+			&secp,
 			0,
 			chain_dir.to_string(),
 			Arc::new(NoopAdapter {}),
@@ -53,8 +56,8 @@ fn test_coinbase_maturity() {
 
 		let prev = chain.head_header().unwrap();
 
-		let keychain = ExtKeychain::from_random_seed(false).unwrap();
-		let builder = ProofBuilder::new(&keychain).unwrap();
+		let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+		let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 		let key_id1 = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 		let key_id2 = ExtKeychainPath::new(1, 2, 0, 0, 0).to_identifier().unwrap();
 		let key_id3 = ExtKeychainPath::new(1, 3, 0, 0, 0).to_identifier().unwrap();
@@ -69,7 +72,7 @@ fn test_coinbase_maturity() {
 			&mut cache_values,
 		);
 		let reward =
-			libtx::reward::output(0, &keychain, &builder, &key_id1, 0, false, 1, chain.secp())
+			libtx::reward::output(0, &keychain, &builder, &key_id1, 0, false, 1, &mut secp)
 				.unwrap();
 		let mut block = mwc_core::core::Block::new(
 			0,
@@ -77,13 +80,13 @@ fn test_coinbase_maturity() {
 			&[],
 			next_header_info.difficulty,
 			reward,
-			chain.secp(),
+			&mut secp,
 		)
 		.unwrap();
 		block.header.timestamp = prev.timestamp + Duration::seconds(60);
 		block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-		chain.set_txhashset_roots(&mut block).unwrap();
+		chain.set_txhashset_roots(&secp, &mut block).unwrap();
 
 		pow::pow_size(
 			0,
@@ -99,7 +102,7 @@ fn test_coinbase_maturity() {
 		assert!(coinbase_output.is_coinbase());
 
 		chain
-			.process_block(block.clone(), mwc_chain::Options::MINE)
+			.process_block(&mut secp, block.clone(), mwc_chain::Options::MINE)
 			.unwrap();
 
 		let prev = chain.head_header().unwrap();
@@ -112,6 +115,7 @@ fn test_coinbase_maturity() {
 		// here we build a tx that attempts to spend the earlier coinbase output
 		// this is not a valid tx as the coinbase output cannot be spent yet
 		let coinbase_txn = build::transaction(
+			&mut secp,
 			KernelFeatures::Plain { fee: 2.into() },
 			&[
 				build::coinbase_input(amount, key_id1.clone()),
@@ -132,7 +136,7 @@ fn test_coinbase_maturity() {
 			fees,
 			false,
 			prev.height + 1,
-			chain.secp(),
+			&mut secp,
 		)
 		.unwrap();
 		let next_header_info = consensus::next_difficulty(
@@ -147,13 +151,13 @@ fn test_coinbase_maturity() {
 			txs,
 			next_header_info.difficulty,
 			reward,
-			chain.secp(),
+			&mut secp,
 		)
 		.unwrap();
 		block.header.timestamp = prev.timestamp + Duration::seconds(60);
 		block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-		chain.set_txhashset_roots(&mut block).unwrap();
+		chain.set_txhashset_roots(&secp, &mut block).unwrap();
 
 		// Confirm the tx attempting to spend the coinbase output
 		// is not valid at the current block height given the current chain state.
@@ -179,8 +183,8 @@ fn test_coinbase_maturity() {
 		for _ in 0..3 {
 			let prev = chain.head_header().unwrap();
 
-			let keychain = ExtKeychain::from_random_seed(false).unwrap();
-			let builder = ProofBuilder::new(&keychain).unwrap();
+			let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+			let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 			let key_id1 = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 
 			let next_header_info = consensus::next_difficulty(
@@ -197,7 +201,7 @@ fn test_coinbase_maturity() {
 				0,
 				false,
 				prev.height + 1,
-				chain.secp(),
+				&mut secp,
 			)
 			.unwrap();
 			let mut block = mwc_core::core::Block::new(
@@ -206,14 +210,14 @@ fn test_coinbase_maturity() {
 				&[],
 				next_header_info.difficulty,
 				reward,
-				chain.secp(),
+				&mut secp,
 			)
 			.unwrap();
 
 			block.header.timestamp = prev.timestamp + Duration::seconds(60);
 			block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-			chain.set_txhashset_roots(&mut block).unwrap();
+			chain.set_txhashset_roots(&secp, &mut block).unwrap();
 
 			pow::pow_size(
 				0,
@@ -229,7 +233,7 @@ fn test_coinbase_maturity() {
 			assert!(coinbase_output.is_coinbase());
 
 			chain
-				.process_block(block.clone(), mwc_chain::Options::MINE)
+				.process_block(&mut secp, block.clone(), mwc_chain::Options::MINE)
 				.unwrap();
 
 			let prev = chain.head_header().unwrap();
@@ -242,6 +246,7 @@ fn test_coinbase_maturity() {
 			// here we build a tx that attempts to spend the earlier coinbase output
 			// this is not a valid tx as the coinbase output cannot be spent yet
 			let coinbase_txn = build::transaction(
+				&mut secp,
 				KernelFeatures::Plain { fee: 2.into() },
 				&[
 					build::coinbase_input(amount, key_id1.clone()),
@@ -262,7 +267,7 @@ fn test_coinbase_maturity() {
 				fees,
 				false,
 				prev.height + 1,
-				chain.secp(),
+				&mut secp,
 			)
 			.unwrap();
 			let next_header_info = consensus::next_difficulty(
@@ -277,13 +282,13 @@ fn test_coinbase_maturity() {
 				txs,
 				next_header_info.difficulty,
 				reward,
-				chain.secp(),
+				&mut secp,
 			)
 			.unwrap();
 			block.header.timestamp = prev.timestamp + Duration::seconds(60);
 			block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-			chain.set_txhashset_roots(&mut block).unwrap();
+			chain.set_txhashset_roots(&secp, &mut block).unwrap();
 
 			// Confirm the tx attempting to spend the coinbase output
 			// is not valid at the current block height given the current chain state.
@@ -309,8 +314,8 @@ fn test_coinbase_maturity() {
 			for _ in 0..3 {
 				let prev = chain.head_header().unwrap();
 
-				let keychain = ExtKeychain::from_random_seed(false).unwrap();
-				let builder = ProofBuilder::new(&keychain).unwrap();
+				let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+				let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 				let pk = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 
 				let reward = libtx::reward::output(
@@ -321,7 +326,7 @@ fn test_coinbase_maturity() {
 					0,
 					false,
 					prev.height + 1,
-					chain.secp(),
+					&mut secp,
 				)
 				.unwrap();
 				let next_header_info = consensus::next_difficulty(
@@ -336,13 +341,13 @@ fn test_coinbase_maturity() {
 					&[],
 					next_header_info.difficulty,
 					reward,
-					chain.secp(),
+					&mut secp,
 				)
 				.unwrap();
 				block.header.timestamp = prev.timestamp + Duration::seconds(60);
 				block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-				chain.set_txhashset_roots(&mut block).unwrap();
+				chain.set_txhashset_roots(&secp, &mut block).unwrap();
 
 				pow::pow_size(
 					0,
@@ -354,7 +359,7 @@ fn test_coinbase_maturity() {
 				.unwrap();
 
 				chain
-					.process_block(block, mwc_chain::Options::MINE)
+					.process_block(&mut secp, block, mwc_chain::Options::MINE)
 					.unwrap();
 			}
 
@@ -382,7 +387,7 @@ fn test_coinbase_maturity() {
 				fees,
 				false,
 				prev.height + 1,
-				chain.secp(),
+				&mut secp,
 			)
 			.unwrap();
 			let mut block = mwc_core::core::Block::new(
@@ -391,14 +396,14 @@ fn test_coinbase_maturity() {
 				txs,
 				next_header_info.difficulty,
 				reward,
-				chain.secp(),
+				&mut secp,
 			)
 			.unwrap();
 
 			block.header.timestamp = prev.timestamp + Duration::seconds(60);
 			block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-			chain.set_txhashset_roots(&mut block).unwrap();
+			chain.set_txhashset_roots(&secp, &mut block).unwrap();
 
 			pow::pow_size(
 				0,
@@ -409,7 +414,7 @@ fn test_coinbase_maturity() {
 			)
 			.unwrap();
 
-			let result = chain.process_block(block, mwc_chain::Options::MINE);
+			let result = chain.process_block(&mut secp, block, mwc_chain::Options::MINE);
 			match result {
 				Ok(_) => (),
 				Err(_) => panic!("we did not expect an error here"),

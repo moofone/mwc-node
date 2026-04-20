@@ -24,6 +24,7 @@ use mwc_core::global::ChainTypes;
 use mwc_core::libtx::{self, reward};
 use mwc_core::{consensus, global, pow};
 use mwc_crates::chrono::Duration;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{ExtKeychainPath, Keychain};
 use std::collections::{HashSet, VecDeque};
 use std::fs;
@@ -35,8 +36,9 @@ pub fn clean_output_dir(dir_name: &str) {
 	let _ = fs::remove_dir_all(dir_name);
 }
 
-pub fn init_chain(dir_name: &str, genesis: Block) -> Chain {
+pub fn init_chain(secp: &Secp256k1, dir_name: &str, genesis: Block) -> Chain {
 	Chain::init(
+		&secp,
 		0,
 		dir_name.to_string(),
 		Arc::new(NoopAdapter {}),
@@ -49,7 +51,7 @@ pub fn init_chain(dir_name: &str, genesis: Block) -> Chain {
 }
 
 /// Build genesis block with reward (non-empty, like we have in mainnet).
-pub fn genesis_block<K>(keychain: &K) -> Block
+pub fn genesis_block<K>(secp: &mut Secp256k1, keychain: &K) -> Block
 where
 	K: Keychain,
 {
@@ -57,12 +59,12 @@ where
 	let reward = reward::output(
 		0,
 		keychain,
-		&libtx::ProofBuilder::new(keychain).unwrap(),
+		&libtx::ProofBuilder::new(secp, keychain).unwrap(),
 		&key_id,
 		0,
 		false,
 		0, // at MWC genesys block has to has height 0, mwc it tolerant to that.
-		keychain.secp(),
+		secp,
 	)
 	.unwrap();
 
@@ -75,15 +77,16 @@ where
 pub fn mine_chain(dir_name: &str, chain_length: u64) -> Chain {
 	global::set_local_chain_type(ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
-	let keychain = mwc_keychain::ExtKeychain::from_random_seed(false).unwrap();
-	let genesis = genesis_block(&keychain);
-	let mut chain = init_chain(dir_name, genesis.clone());
-	mine_some_on_top(&mut chain, chain_length, &keychain);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = mwc_keychain::ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let genesis = genesis_block(&mut secp, &keychain);
+	let mut chain = init_chain(&secp, dir_name, genesis.clone());
+	mine_some_on_top(&mut secp, &mut chain, chain_length, &keychain);
 	chain
 }
 
 #[allow(dead_code)]
-fn mine_some_on_top<K>(chain: &mut Chain, chain_length: u64, keychain: &K)
+fn mine_some_on_top<K>(secp: &mut Secp256k1, chain: &mut Chain, chain_length: u64, keychain: &K)
 where
 	K: Keychain,
 {
@@ -102,27 +105,19 @@ where
 		let reward = libtx::reward::output(
 			0,
 			keychain,
-			&libtx::ProofBuilder::new(keychain).unwrap(),
+			&libtx::ProofBuilder::new(secp, keychain).unwrap(),
 			&pk,
 			0,
 			false,
 			n,
-			keychain.secp(),
+			secp,
 		)
 		.unwrap();
-		let mut b = Block::new(
-			0,
-			&prev,
-			&[],
-			next_header_info.difficulty,
-			reward,
-			keychain.secp(),
-		)
-		.unwrap();
+		let mut b = Block::new(0, &prev, &[], next_header_info.difficulty, reward, secp).unwrap();
 		b.header.timestamp = prev.timestamp + Duration::seconds(60);
 		b.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-		chain.set_txhashset_roots(&mut b).unwrap();
+		chain.set_txhashset_roots(secp, &mut b).unwrap();
 
 		let edge_bits = global::min_edge_bits(0);
 		b.header.pow.proof.edge_bits = edge_bits;
@@ -136,7 +131,7 @@ where
 		.unwrap();
 
 		let bhash = b.hash().unwrap();
-		chain.process_block(b, Options::MINE).unwrap();
+		chain.process_block(secp, b, Options::MINE).unwrap();
 
 		// checking our new head
 		let head = chain.head().unwrap();
@@ -158,6 +153,6 @@ where
 		let header_by_height = chain.get_header_by_height(n).unwrap();
 		assert_eq!(header_by_height.hash().unwrap(), bhash);
 
-		chain.validate(false).unwrap();
+		chain.validate(secp, false).unwrap();
 	}
 }

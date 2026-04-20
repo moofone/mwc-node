@@ -24,9 +24,11 @@ use mwc_core::core::{Block, FeeFields, KernelFeatures, Transaction, Weighting};
 use mwc_core::libtx::{build, reward, ProofBuilder};
 use mwc_core::{consensus, global, pow};
 use mwc_crates::chrono::Duration;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{ExtKeychain, ExtKeychainPath, Keychain, SwitchCommitmentType};
 
 fn build_block<K>(
+	secp: &mut Secp256k1,
 	chain: &Chain,
 	keychain: &K,
 	txs: &[Transaction],
@@ -47,12 +49,12 @@ where
 	let reward = reward::output(
 		0,
 		keychain,
-		&ProofBuilder::new(keychain).unwrap(),
+		&ProofBuilder::new(secp, keychain).unwrap(),
 		&key_id,
 		fee,
 		false,
 		next_height,
-		chain.secp(),
+		secp,
 	)
 	.unwrap();
 
@@ -62,7 +64,7 @@ where
 		txs,
 		next_header_info.clone().difficulty,
 		reward,
-		chain.secp(),
+		secp,
 	)
 	.map_err(|e| mwc_chain::Error::Block(e))?;
 
@@ -81,7 +83,7 @@ where
 		block.header.output_mmr_size = pmmr::insertion_to_pmmr_index(prev.output_mmr_count() + 1);
 		block.header.kernel_mmr_size = pmmr::insertion_to_pmmr_index(prev.kernel_mmr_count() + 1);
 	} else {
-		chain.set_txhashset_roots(&mut block)?;
+		chain.set_txhashset_roots(secp, &mut block)?;
 	}
 
 	let edge_bits = global::min_edge_bits(0);
@@ -105,16 +107,17 @@ fn process_block_cut_through() -> Result<(), mwc_chain::Error> {
 	global::set_local_nrd_enabled(false);
 	mwc_util::init_test_logger();
 	clean_output_dir(chain_dir);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 
-	let keychain = ExtKeychain::from_random_seed(false)?;
-	let pb = ProofBuilder::new(&keychain).unwrap();
-	let genesis = genesis_block(&keychain);
-	let chain = init_chain(chain_dir, genesis.clone());
+	let keychain = ExtKeychain::from_random_seed(&secp, false)?;
+	let pb = ProofBuilder::new(&secp, &keychain).unwrap();
+	let genesis = genesis_block(&mut secp, &keychain);
+	let chain = init_chain(&secp, chain_dir, genesis.clone());
 
 	// Mine a few empty blocks.
 	for _ in 1..6 {
-		let block = build_block(&chain, &keychain, &[], false)?;
-		chain.process_block(block, Options::MINE)?;
+		let block = build_block(&mut secp, &chain, &keychain, &[], false)?;
+		chain.process_block(&mut secp, block, Options::MINE)?;
 	}
 
 	let key_id1 = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
@@ -125,6 +128,7 @@ fn process_block_cut_through() -> Result<(), mwc_chain::Error> {
 	// Note: We reuse key_ids resulting in an input and an output sharing the same commitment.
 	// The input is coinbase and the output is plain.
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain {
 			fee: FeeFields::zero(),
 		},
@@ -142,6 +146,7 @@ fn process_block_cut_through() -> Result<(), mwc_chain::Error> {
 
 	// The offending commitment, reused in both an input and an output.
 	let commit = keychain.commit(
+		&mut secp,
 		consensus::MWC_FIRST_GROUP_REWARD,
 		&key_id1,
 		SwitchCommitmentType::Regular,
@@ -155,7 +160,7 @@ fn process_block_cut_through() -> Result<(), mwc_chain::Error> {
 
 	// Transaction is invalid due to cut-through.
 	assert_eq!(
-		tx.validate(0, Weighting::AsTransaction, chain.secp()),
+		tx.validate(0, Weighting::AsTransaction, &mut secp),
 		Err(transaction::Error::CutThrough),
 	);
 
@@ -166,18 +171,20 @@ fn process_block_cut_through() -> Result<(), mwc_chain::Error> {
 	);
 
 	// Build a block with this single invalid transaction.
-	let block = build_block(&chain, &keychain, &[tx.clone()], true)?;
+	let block = build_block(&mut secp, &chain, &keychain, &[tx.clone()], true)?;
 
 	// The block is invalid due to cut-through.
 	let prev = chain.head_header()?;
 	assert_eq!(
-		block.validate(0, &prev.total_kernel_offset(), chain.secp()),
+		block.validate(0, &prev.total_kernel_offset(), &mut secp),
 		Err(block::Error::Transaction(transaction::Error::CutThrough))
 	);
 
 	// The block processing pipeline will refuse to accept the block due to "duplicate commitment".
 	// Note: The error is "Other" with a stringified backtrace and is effectively impossible to introspect here...
-	assert!(chain.process_block(block.clone(), Options::MINE).is_err());
+	assert!(chain
+		.process_block(&mut secp, block.clone(), Options::MINE)
+		.is_err());
 
 	// Now exercise the internal call to pipe::process_block() directly so we can introspect the error
 	// without it being wrapped as above.
@@ -193,7 +200,7 @@ fn process_block_cut_through() -> Result<(), mwc_chain::Error> {
 		let mut ctx = chain.new_ctx(Options::NONE, batch, &mut header_pmmr, &mut txhashset)?;
 		let mut cache_values = VecDeque::new();
 		let res =
-			pipe::process_blocks_series(0, &vec![block], &mut ctx, &mut cache_values, chain.secp());
+			pipe::process_blocks_series(0, &vec![block], &mut ctx, &mut cache_values, &mut secp);
 		assert_eq!(
 			res,
 			Err(mwc_chain::Error::Block(block::Error::Transaction(

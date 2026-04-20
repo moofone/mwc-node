@@ -26,14 +26,14 @@ use mwc_core::core::pmmr;
 use mwc_core::core::TxKernel;
 use mwc_core::{genesis, global, pow};
 use mwc_crates::croaring::Bitmap;
-use mwc_crates::secp::constants;
+use mwc_crates::secp::{constants, ContextFlag, Secp256k1};
 
 mod chain_test_helper;
 
-fn test_pibd_chain_validation_impl(is_test_chain: bool, src_root_dir: &str) {
+fn test_pibd_chain_validation_impl(secp: &Secp256k1, is_test_chain: bool, src_root_dir: &str) {
 	global::set_local_chain_type(global::ChainTypes::Mainnet);
 	global::set_local_nrd_enabled(true);
-	let mut genesis = genesis::genesis_main(0);
+	let mut genesis = genesis::genesis_main(&secp, 0);
 	// Height at which to read kernel segments (lower than thresholds defined in spec - for testing)
 
 	if is_test_chain {
@@ -49,6 +49,7 @@ fn test_pibd_chain_validation_impl(is_test_chain: bool, src_root_dir: &str) {
 		// The original chain we're reading from
 		let src_chain = Arc::new(
 			mwc_chain::Chain::init(
+				&secp,
 				0,
 				src_root_dir.into(),
 				dummy_adapter.clone(),
@@ -216,9 +217,10 @@ fn test_pibd_chain_validation_sample() {
 
 	// Test on uncompacted and non-compacted chains
 	let src_root_dir = format!("./tests/test_data/chain_raw");
-	test_pibd_chain_validation_impl(true, &src_root_dir);
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	test_pibd_chain_validation_impl(&secp, true, &src_root_dir);
 	let src_root_dir = format!("./tests/test_data/chain_compacted");
-	test_pibd_chain_validation_impl(true, &src_root_dir);
+	test_pibd_chain_validation_impl(&secp, true, &src_root_dir);
 }
 
 #[test]
@@ -228,5 +230,6 @@ fn test_pibd_chain_validation_real() {
 	mwc_util::init_test_logger();
 	// if testing against a real chain, insert location here
 	let src_root_dir = format!("/Users/bay/.mwc/main_orig/chain_data");
-	test_pibd_chain_validation_impl(false, &src_root_dir);
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	test_pibd_chain_validation_impl(&secp, false, &src_root_dir);
 }

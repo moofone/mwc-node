@@ -27,6 +27,7 @@ use mwc_core::global;
 use mwc_core::libtx::{build, reward, ProofBuilder};
 use mwc_core::pow;
 use mwc_crates::chrono::Duration;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{BlindingFactor, ExtKeychain, ExtKeychainPath, Keychain};
 use mwc_pool::types::*;
 use mwc_pool::TransactionPool;
@@ -41,23 +42,25 @@ where
 	K: Keychain,
 {
 	let key_id = ExtKeychain::derive_key_id(1, 0, 0, 0, 0).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	let reward = reward::output(
 		0,
 		keychain,
-		&ProofBuilder::new(keychain).unwrap(),
+		&ProofBuilder::new(&secp, keychain).unwrap(),
 		&key_id,
 		0,
 		false,
 		0,
-		keychain.secp(),
+		&mut secp,
 	)
 	.unwrap();
 
 	genesis::genesis_dev(0).with_reward(reward.0, reward.1)
 }
 
-pub fn init_chain(dir_name: &str, genesis: Block) -> Chain {
+pub fn init_chain(secp: &Secp256k1, dir_name: &str, genesis: Block) -> Chain {
 	Chain::init(
+		secp,
 		0,
 		dir_name.to_string(),
 		Arc::new(NoopAdapter {}),
@@ -69,16 +72,16 @@ pub fn init_chain(dir_name: &str, genesis: Block) -> Chain {
 	.unwrap()
 }
 
-pub fn add_some_blocks<K>(chain: &Chain, count: u64, keychain: &K)
+pub fn add_some_blocks<K>(secp: &mut Secp256k1, chain: &Chain, count: u64, keychain: &K)
 where
 	K: Keychain,
 {
 	for _ in 0..count {
-		add_block(chain, &[], keychain);
+		add_block(secp, chain, &[], keychain);
 	}
 }
 
-pub fn add_block<K>(chain: &Chain, txs: &[Transaction], keychain: &K)
+pub fn add_block<K>(secp: &mut Secp256k1, chain: &Chain, txs: &[Transaction], keychain: &K)
 where
 	K: Keychain,
 {
@@ -98,12 +101,12 @@ where
 	let reward = reward::output(
 		0,
 		keychain,
-		&ProofBuilder::new(keychain).unwrap(),
+		&ProofBuilder::new(secp, keychain).unwrap(),
 		&key_id,
 		fee,
 		false,
 		height,
-		chain.secp(),
+		secp,
 	)
 	.unwrap();
 
@@ -113,14 +116,14 @@ where
 		txs,
 		next_header_info.clone().difficulty,
 		reward,
-		chain.secp(),
+		secp,
 	)
 	.unwrap();
 
 	block.header.timestamp = prev.timestamp + Duration::seconds(60);
 	block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-	chain.set_txhashset_roots(&mut block).unwrap();
+	chain.set_txhashset_roots(secp, &mut block).unwrap();
 
 	let edge_bits = global::min_edge_bits(0);
 	block.header.pow.proof.edge_bits = edge_bits;
@@ -133,7 +136,7 @@ where
 	)
 	.unwrap();
 
-	chain.process_block(block, Options::NONE).unwrap();
+	chain.process_block(secp, block, Options::NONE).unwrap();
 }
 
 #[derive(Clone)]
@@ -212,6 +215,7 @@ where
 }
 
 pub fn test_transaction_spending_coinbase<K>(
+	secp: &mut Secp256k1,
 	keychain: &K,
 	header: &BlockHeader,
 	output_values: Vec<u64>,
@@ -240,17 +244,19 @@ where
 	}
 
 	build::transaction(
+		secp,
 		KernelFeatures::Plain {
 			fee: (fees as u64).try_into().unwrap(),
 		},
 		&tx_elements,
 		keychain,
-		&ProofBuilder::new(keychain).unwrap(),
+		&ProofBuilder::new(secp, keychain).unwrap(),
 	)
 	.unwrap()
 }
 
 pub fn test_transaction<K>(
+	secp: &mut Secp256k1,
 	keychain: &K,
 	input_values: Vec<u64>,
 	output_values: Vec<u64>,
@@ -264,6 +270,7 @@ where
 	assert!(fees >= 0);
 
 	test_transaction_with_kernel_features(
+		secp,
 		keychain,
 		input_values,
 		output_values,
@@ -274,6 +281,7 @@ where
 }
 
 pub fn test_transaction_with_kernel_features<K>(
+	secp: &mut Secp256k1,
 	keychain: &K,
 	input_values: Vec<u64>,
 	output_values: Vec<u64>,
@@ -295,15 +303,17 @@ where
 	}
 
 	build::transaction(
+		secp,
 		kernel_features,
 		&tx_elements,
 		keychain,
-		&ProofBuilder::new(keychain).unwrap(),
+		&ProofBuilder::new(secp, keychain).unwrap(),
 	)
 	.unwrap()
 }
 
 pub fn test_transaction_with_kernel<K>(
+	secp: &mut Secp256k1,
 	keychain: &K,
 	input_values: Vec<u64>,
 	output_values: Vec<u64>,
@@ -326,11 +336,12 @@ where
 	}
 
 	build::transaction_with_kernel(
+		secp,
 		&tx_elements,
 		kernel,
 		excess,
 		keychain,
-		&ProofBuilder::new(keychain).unwrap(),
+		&ProofBuilder::new(secp, keychain).unwrap(),
 	)
 	.unwrap()
 }

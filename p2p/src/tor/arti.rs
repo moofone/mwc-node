@@ -1163,8 +1163,8 @@ fn test_arti_connection() {
 		String,
 		Pin<Box<dyn futures::Stream<Item = tor_hsservice::StreamRequest> + Send>>,
 	) = arti::access_arti(|tor_client| {
-		let secp = Secp256k1::with_caps(ContextFlag::None);
-		let sec_key = SecretKey::new(&secp, &mut rand::rng());
+		let secp = Secp256k1::with_caps(ContextFlag::None).unwrap();
+		let sec_key = SecretKey::new(&secp, &mut rand::rng()).unwrap();
 
 		// It is how Arti want as constract the keys. Our goal is to extract 32b of secret following 32b of hash.
 		// It is what to_secret_key_bytes does.

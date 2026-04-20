@@ -16,7 +16,7 @@
 mod chain_test_helper;
 
 use self::chain_test_helper::{clean_output_dir, mine_chain};
-use mwc_crates::secp::pedersen::Commitment;
+use mwc_util::secp_static;
 
 #[test]
 fn test_get_kernel_height() {
@@ -24,20 +24,19 @@ fn test_get_kernel_height() {
 	clean_output_dir(chain_dir);
 	let chain = mine_chain(chain_dir, 5);
 	assert_eq!(chain.head().unwrap().height, 4);
+	let empty_commit = secp_static::commit_to_zero_value();
 
 	// check we can safely look for non-existent kernel with min_height=None, max_height=None
 	assert_eq!(
 		None,
-		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), None, None)
-			.unwrap()
+		chain.get_kernel_height(&empty_commit, None, None).unwrap()
 	);
 
 	// check we can safely look for non-existent kernel with min_height=1, max_height=1
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(1), Some(1))
+			.get_kernel_height(&empty_commit, Some(1), Some(1))
 			.unwrap()
 	);
 
@@ -45,7 +44,7 @@ fn test_get_kernel_height() {
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(1), Some(100))
+			.get_kernel_height(&empty_commit, Some(1), Some(100))
 			.unwrap()
 	);
 
@@ -53,7 +52,7 @@ fn test_get_kernel_height() {
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(100), Some(100))
+			.get_kernel_height(&empty_commit, Some(100), Some(100))
 			.unwrap()
 	);
 
@@ -61,7 +60,7 @@ fn test_get_kernel_height() {
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(0), Some(1))
+			.get_kernel_height(&empty_commit, Some(0), Some(1))
 			.unwrap()
 	);
 
@@ -69,7 +68,7 @@ fn test_get_kernel_height() {
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(0), Some(100))
+			.get_kernel_height(&empty_commit, Some(0), Some(100))
 			.unwrap()
 	);
 
@@ -77,7 +76,7 @@ fn test_get_kernel_height() {
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(0), None)
+			.get_kernel_height(&empty_commit, Some(0), None)
 			.unwrap()
 	);
 
@@ -85,7 +84,7 @@ fn test_get_kernel_height() {
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(100), None)
+			.get_kernel_height(&empty_commit, Some(100), None)
 			.unwrap()
 	);
 
@@ -93,7 +92,7 @@ fn test_get_kernel_height() {
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(2), Some(1))
+			.get_kernel_height(&empty_commit, Some(2), Some(1))
 			.unwrap()
 	);
 
@@ -101,7 +100,7 @@ fn test_get_kernel_height() {
 	assert_eq!(
 		None,
 		chain
-			.get_kernel_height(&Commitment::from_vec(vec![]), Some(100), Some(99))
+			.get_kernel_height(&empty_commit, Some(100), Some(99))
 			.unwrap()
 	);
 

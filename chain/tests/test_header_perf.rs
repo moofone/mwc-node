@@ -18,17 +18,22 @@ use std::collections::HashSet;
 
 use std::sync::Arc;
 
+use self::chain_test_helper::clean_output_dir;
 use mwc_chain::types::{NoopAdapter, Options};
 use mwc_core::core::hash::Hashed;
 use mwc_core::{genesis, global, pow};
-
-use self::chain_test_helper::clean_output_dir;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 
 mod chain_test_helper;
 
-fn test_header_perf_impl(is_test_chain: bool, src_root_dir: &str, dest_root_dir: &str) {
+fn test_header_perf_impl(
+	secp: &Secp256k1,
+	is_test_chain: bool,
+	src_root_dir: &str,
+	dest_root_dir: &str,
+) {
 	global::set_local_chain_type(global::ChainTypes::Mainnet);
-	let mut genesis = genesis::genesis_main(0);
+	let mut genesis = genesis::genesis_main(secp, 0);
 
 	if is_test_chain {
 		global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
@@ -43,6 +48,7 @@ fn test_header_perf_impl(is_test_chain: bool, src_root_dir: &str, dest_root_dir:
 		// The original chain we're reading from
 		let src_chain = Arc::new(
 			mwc_chain::Chain::init(
+				secp,
 				0,
 				src_root_dir.into(),
 				dummy_adapter.clone(),
@@ -57,6 +63,7 @@ fn test_header_perf_impl(is_test_chain: bool, src_root_dir: &str, dest_root_dir:
 		// And the output chain we're writing to
 		let dest_chain = Arc::new(
 			mwc_chain::Chain::init(
+				secp,
 				0,
 				dest_root_dir.into(),
 				dummy_adapter,
@@ -116,6 +123,7 @@ fn test_header_perf() {
 	let src_root_dir = format!("/Users/yeastplume/Projects/mwc_project/server/chain_data");
 	let dest_root_dir = format!("/Users/yeastplume/Projects/mwc_project/server/.chain_data_copy");
 	clean_output_dir(&dest_root_dir);
-	test_header_perf_impl(false, &src_root_dir, &dest_root_dir);
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	test_header_perf_impl(&secp, false, &src_root_dir, &dest_root_dir);
 	clean_output_dir(&dest_root_dir);
 }

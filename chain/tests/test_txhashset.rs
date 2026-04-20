@@ -33,7 +33,7 @@ fn test_unexpected_zip() {
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	let db_root = format!(".mwc_txhashset_zip");
-	let secp = Secp256k1::with_caps(ContextFlag::Commit);
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	clean_output_dir(&db_root);
 	{
 		let chain_store = ChainStore::new(0, &db_root).unwrap();

@@ -54,12 +54,14 @@ pub fn tx2i1o() -> Transaction {
 // utility producing a transaction with a single input and output
 #[allow(dead_code)]
 pub fn tx1i1o() -> Transaction {
-	let keychain = keychain::ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = keychain::ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let key_id1 = keychain::ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = keychain::ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 2.into() },
 		&[input(5, key_id1), output(3, key_id2)],
 		&keychain,
@@ -93,13 +95,15 @@ pub fn tx1i10_v2_compatible() -> Transaction {
 // Note: this tx has an "offset" kernel
 #[allow(dead_code)]
 pub fn tx1i2o() -> Transaction {
-	let keychain = keychain::ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = keychain::ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let key_id1 = keychain::ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = keychain::ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = keychain::ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 2.into() },
 		&[input(6, key_id1), output(3, key_id2), output(1, key_id3)],
 		&keychain,
@@ -124,6 +128,7 @@ where
 	K: Keychain,
 	B: ProofBuild,
 {
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	let fees = txs.iter().map(|tx| tx.fee()).sum();
 	let reward_output = reward::output(
 		0,
@@ -133,7 +138,7 @@ where
 		fees,
 		false,
 		previous_header.height + 1,
-		keychain.secp(),
+		&mut secp,
 	)
 	.unwrap();
 	Block::new(
@@ -142,7 +147,7 @@ where
 		txs,
 		Difficulty::min(),
 		reward_output,
-		keychain.secp(),
+		&mut secp,
 	)
 	.unwrap()
 }
@@ -161,7 +166,9 @@ where
 	K: Keychain,
 	B: ProofBuild,
 {
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 2.into() },
 		&[input(v, key_id1), output(3, key_id2)],
 		keychain,

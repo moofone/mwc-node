@@ -38,7 +38,7 @@ use mwc_crates::secp::{aggsig, AggSigSignature, Message, Secp256k1};
 /// # extern crate mwc_core as core;
 /// use core::libtx::aggsig;
 /// use mwc_crates::secp::{ContextFlag, Secp256k1};
-/// let secp = Secp256k1::with_caps(ContextFlag::SignOnly);
+/// let secp = Secp256k1::with_caps(ContextFlag::SignOnly).unwrap();
 /// let secret_nonce = aggsig::create_secnonce(&secp).unwrap();
 /// ```
 /// # Remarks
@@ -74,9 +74,9 @@ pub fn create_secnonce(secp: &Secp256k1) -> Result<SecretKey, Error> {
 /// use mwc_crates::secp::key::{PublicKey, SecretKey};
 /// use mwc_crates::secp::{ContextFlag, Message, Secp256k1};
 ///
-/// let secp = Secp256k1::with_caps(ContextFlag::SignOnly);
+/// let secp = Secp256k1::with_caps(ContextFlag::SignOnly).unwrap();
 /// let secret_nonce = aggsig::create_secnonce(&secp).unwrap();
-/// let secret_key = SecretKey::new(&secp, &mut rng());
+/// let secret_key = SecretKey::new(&secp, &mut rng()).unwrap();
 /// let pub_nonce_sum = PublicKey::from_secret_key(&secp, &secret_nonce).unwrap();
 /// // ... Add all other participating nonces
 /// let pub_key_sum = PublicKey::from_secret_key(&secp, &secret_key).unwrap();
@@ -143,9 +143,9 @@ pub fn calculate_partial_sig(
 /// use mwc_crates::secp::key::{PublicKey, SecretKey};
 /// use mwc_crates::secp::{ContextFlag, Message, Secp256k1};
 ///
-/// let secp = Secp256k1::with_caps(ContextFlag::Full);
+/// let secp = Secp256k1::with_caps(ContextFlag::Full).unwrap();
 /// let secret_nonce = aggsig::create_secnonce(&secp).unwrap();
-/// let secret_key = SecretKey::new(&secp, &mut rng());
+/// let secret_key = SecretKey::new(&secp, &mut rng()).unwrap();
 /// let pub_nonce_sum = PublicKey::from_secret_key(&secp, &secret_nonce).unwrap();
 /// // ... Add all other participating nonces
 /// let pub_key_sum = PublicKey::from_secret_key(&secp, &secret_key).unwrap();
@@ -231,15 +231,15 @@ pub fn verify_partial_sig(
 ///
 /// global::set_local_chain_type(global::ChainTypes::Floonet);
 /// global::set_local_nrd_enabled(false);
-/// let secp = Secp256k1::with_caps(ContextFlag::Commit);
-/// let keychain = ExtKeychain::from_random_seed(false).unwrap();
+/// let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+/// let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 /// let fees = 10_000;
 /// let value = reward(0, fees, 1);
 /// let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 /// let switch = SwitchCommitmentType::Regular;
-/// let commit = keychain.commit(value, &key_id, switch).unwrap();
-/// let builder = proof::ProofBuilder::new(&keychain).unwrap();
-/// let proof = proof::create(&keychain, &builder, value, &key_id, switch, commit, None).unwrap();
+/// let commit = keychain.commit(&secp, value, &key_id, switch).unwrap();
+/// let builder = proof::ProofBuilder::new(&secp, &keychain).unwrap();
+/// let proof = proof::create(&mut secp, &keychain, &builder, value, &key_id, switch, commit, None).unwrap();
 /// let output = Output::new(OutputFeatures::Coinbase, commit, proof);
 /// let height = 20;
 /// let over_commit = secp.commit_value(reward(0, fees, height)).unwrap();
@@ -298,15 +298,15 @@ where
 /// // Create signature
 /// global::set_local_chain_type(global::ChainTypes::Floonet);
 /// global::set_local_nrd_enabled(false);
-/// let secp = Secp256k1::with_caps(ContextFlag::Commit);
-/// let keychain = ExtKeychain::from_random_seed(false).unwrap();
+/// let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+/// let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 /// let fees = 10_000;
 /// let value = reward(0, fees, 1);
 /// let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 /// let switch = SwitchCommitmentType::Regular;
-/// let commit = keychain.commit(value, &key_id, switch).unwrap();
-/// let builder = proof::ProofBuilder::new(&keychain).unwrap();
-/// let proof = proof::create(&keychain, &builder, value, &key_id, switch, commit, None).unwrap();
+/// let commit = keychain.commit(&secp, value, &key_id, switch).unwrap();
+/// let builder = proof::ProofBuilder::new(&secp, &keychain).unwrap();
+/// let proof = proof::create(&mut secp, &keychain, &builder, value, &key_id, switch, commit, None).unwrap();
 /// let output = Output::new(OutputFeatures::Coinbase, commit, proof);
 /// let height = 20;
 /// let over_commit = secp.commit_value(reward(0, fees, height)).unwrap();
@@ -319,7 +319,7 @@ where
 ///
 /// // Verify the signature from the excess commit
 /// let sig_verifies =
-///     aggsig::verify_single_from_commit(&keychain.secp(), &sig, &msg, &excess);
+///     aggsig::verify_single_from_commit(&secp, &sig, &msg, &excess);
 /// assert!(!sig_verifies.is_err());
 /// ```
 
@@ -361,9 +361,9 @@ pub fn verify_single_from_commit(
 /// use mwc_crates::secp::key::{PublicKey, SecretKey};
 /// use mwc_crates::secp::{ContextFlag, Message, Secp256k1};
 ///
-/// let secp = Secp256k1::with_caps(ContextFlag::Full);
+/// let secp = Secp256k1::with_caps(ContextFlag::Full).unwrap();
 /// let secret_nonce = aggsig::create_secnonce(&secp).unwrap();
-/// let secret_key = SecretKey::new(&secp, &mut rng());
+/// let secret_key = SecretKey::new(&secp, &mut rng()).unwrap();
 /// let pub_nonce_sum = PublicKey::from_secret_key(&secp, &secret_nonce).unwrap();
 /// // ... Add all other participating nonces
 /// let pub_key_sum = PublicKey::from_secret_key(&secp, &secret_key).unwrap();

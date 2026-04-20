@@ -17,6 +17,7 @@ pub mod common;
 
 use crate::common::*;
 use mwc_core::global;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{ExtKeychain, Keychain};
 use mwc_pool::types::PoolError;
 use std::sync::Arc;
@@ -28,13 +29,14 @@ fn test_coinbase_maturity() {
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(false);
 	global::set_local_accept_fee_base(50_000_000);
-	let keychain: ExtKeychain = Keychain::from_random_seed(false).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain: ExtKeychain = Keychain::from_random_seed(&secp, false).unwrap();
 
 	let db_root = "target/.coinbase_maturity";
 	clean_output_dir(db_root.into());
 
 	let genesis = genesis_block(&keychain);
-	let chain = Arc::new(init_chain(db_root, genesis));
+	let chain = Arc::new(init_chain(&secp, db_root, genesis));
 
 	// Initialize a new pool with our chain adapter.
 	let mut pool = init_transaction_pool(Arc::new(ChainAdapter {
@@ -42,24 +44,24 @@ fn test_coinbase_maturity() {
 	}));
 
 	// Add a single block, introducing coinbase output to be spent later.
-	add_block(&chain, &[], &keychain);
+	add_block(&mut secp, &chain, &[], &keychain);
 
 	let header_1 = chain.get_header_by_height(1).unwrap();
-	let tx = test_transaction_spending_coinbase(&keychain, &header_1, vec![100]);
+	let tx = test_transaction_spending_coinbase(&mut secp, &keychain, &header_1, vec![100]);
 
 	// Coinbase is not yet matured and cannot be spent.
 	let header = chain.head_header().unwrap();
 	assert_eq!(
-		pool.add_to_pool(test_source(), tx.clone(), true, &header, chain.secp())
+		pool.add_to_pool(test_source(), tx.clone(), true, &header, &mut secp)
 			.err(),
 		Some(PoolError::ImmatureCoinbase)
 	);
 
 	// Add 2 more blocks. Original coinbase output is now matured and can be spent.
-	add_some_blocks(&chain, 2, &keychain);
+	add_some_blocks(&mut secp, &chain, 2, &keychain);
 	let header = chain.head_header().unwrap();
 	assert_eq!(
-		pool.add_to_pool(test_source(), tx.clone(), true, &header, chain.secp()),
+		pool.add_to_pool(test_source(), tx.clone(), true, &header, &mut secp),
 		Ok(())
 	);
 

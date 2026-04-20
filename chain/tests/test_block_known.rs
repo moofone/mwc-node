@@ -18,12 +18,14 @@ use self::chain_test_helper::{clean_output_dir, init_chain, mine_chain};
 use mwc_chain::Error;
 use mwc_chain::Tip;
 use mwc_core::core::hash::Hashed;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 
 #[test]
 fn check_known() {
 	let chain_dir = ".mwc.check_known";
 	mwc_util::init_test_logger();
 	clean_output_dir(chain_dir);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 
 	// mine some blocks
 	let (latest, genesis) = {
@@ -38,8 +40,8 @@ fn check_known() {
 
 	// attempt to reprocess latest block
 	{
-		let chain = init_chain(chain_dir, genesis.clone());
-		let res = chain.process_block(latest.clone(), mwc_chain::Options::NONE);
+		let chain = init_chain(&secp, chain_dir, genesis.clone());
+		let res = chain.process_block(&mut secp, latest.clone(), mwc_chain::Options::NONE);
 		assert_eq!(
 			res.unwrap_err(),
 			Error::Unfit("duplicate block".to_string())
@@ -48,8 +50,8 @@ fn check_known() {
 
 	// attempt to reprocess genesis block
 	{
-		let chain = init_chain(chain_dir, genesis.clone());
-		let res = chain.process_block(genesis.clone(), mwc_chain::Options::NONE);
+		let chain = init_chain(&secp, chain_dir, genesis.clone());
+		let res = chain.process_block(&mut secp, genesis.clone(), mwc_chain::Options::NONE);
 		assert_eq!(
 			res.unwrap_err(),
 			Error::Unfit("duplicate block".to_string())
@@ -58,7 +60,7 @@ fn check_known() {
 
 	// reset chain head to earlier state
 	{
-		let chain = init_chain(chain_dir, genesis.clone());
+		let chain = init_chain(&secp, chain_dir, genesis.clone());
 		let store = chain.get_store_for_tests();
 		let batch = store.batch_write().unwrap();
 		let head_header = chain.head_header().unwrap();
@@ -69,9 +71,9 @@ fn check_known() {
 
 	// reprocess latest block and check the updated head
 	{
-		let chain = init_chain(chain_dir, genesis.clone());
+		let chain = init_chain(&secp, chain_dir, genesis.clone());
 		let head = chain
-			.process_block(latest.clone(), mwc_chain::Options::NONE)
+			.process_block(&mut secp, latest.clone(), mwc_chain::Options::NONE)
 			.unwrap();
 		assert_eq!(head, Some(Tip::from_header(&latest.header)));
 	}

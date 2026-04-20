@@ -26,6 +26,7 @@ use mwc_core::global;
 use mwc_core::libtx::proof::{self, ProofBuilder};
 use mwc_core::libtx::{build, tx_fee};
 use mwc_core::{consensus, ser};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_crates::serde_json;
 
 // We use json serialization between wallet->node when pushing transactions to the network.
@@ -70,12 +71,16 @@ fn test_transaction_equal() {
 
 #[test]
 fn test_output_ser_deser() {
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let switch = keychain::SwitchCommitmentType::Regular;
-	let commit = keychain.commit(5, &key_id, switch).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
-	let proof = proof::create(&keychain, &builder, 5, &key_id, switch, commit, None).unwrap();
+	let commit = keychain.commit(&secp, 5, &key_id, switch).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
+	let proof = proof::create(
+		&mut secp, &keychain, &builder, 5, &key_id, switch, commit, None,
+	)
+	.unwrap();
 
 	let out = Output::new(OutputFeatures::Plain, commit, proof);
 
@@ -96,15 +101,17 @@ fn test_verify_cut_through_plain() -> Result<(), Error> {
 	global::set_local_chain_type(global::ChainTypes::UserTesting);
 	global::set_local_nrd_enabled(false);
 
-	let keychain = ExtKeychain::from_random_seed(false)?;
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false)?;
 
 	let key_id1 = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
-	let builder = proof::ProofBuilder::new(&keychain).unwrap();
+	let builder = proof::ProofBuilder::new(&secp, &keychain).unwrap();
 
 	let mut tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain {
 			fee: FeeFields::zero(),
 		},
@@ -122,7 +129,7 @@ fn test_verify_cut_through_plain() -> Result<(), Error> {
 
 	// Transaction should fail validation due to cut-through.
 	assert_eq!(
-		tx.validate(0, Weighting::AsTransaction, keychain.secp()),
+		tx.validate(0, Weighting::AsTransaction, &mut secp),
 		Err(Error::CutThrough),
 	);
 
@@ -140,7 +147,7 @@ fn test_verify_cut_through_plain() -> Result<(), Error> {
 		.replace_outputs(outputs);
 
 	// Transaction validates successfully after applying cut-through.
-	tx.validate(0, Weighting::AsTransaction, keychain.secp())?;
+	tx.validate(0, Weighting::AsTransaction, &mut secp)?;
 
 	// Transaction validates via lightweight "read" validation as well.
 	tx.validate_read(0)?;
@@ -156,15 +163,17 @@ fn test_verify_cut_through_coinbase() -> Result<(), Error> {
 	global::set_local_chain_type(global::ChainTypes::UserTesting);
 	global::set_local_nrd_enabled(false);
 
-	let keychain = ExtKeychain::from_random_seed(false)?;
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false)?;
 
 	let key_id1 = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 
 	let mut tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain {
 			fee: FeeFields::zero(),
 		},
@@ -185,7 +194,7 @@ fn test_verify_cut_through_coinbase() -> Result<(), Error> {
 
 	// Transaction should fail validation due to cut-through.
 	assert_eq!(
-		tx.validate(0, Weighting::AsTransaction, keychain.secp()),
+		tx.validate(0, Weighting::AsTransaction, &mut secp),
 		Err(Error::CutThrough),
 	);
 
@@ -203,7 +212,7 @@ fn test_verify_cut_through_coinbase() -> Result<(), Error> {
 		.replace_outputs(outputs);
 
 	// Transaction validates successfully after applying cut-through.
-	tx.validate(0, Weighting::AsTransaction, keychain.secp())?;
+	tx.validate(0, Weighting::AsTransaction, &mut secp)?;
 
 	// Transaction validates via lightweight "read" validation as well.
 	tx.validate_read(0)?;
@@ -220,13 +229,15 @@ fn test_fee_fields() -> Result<(), Error> {
 	let local_base_fee = 500_000;
 	global::set_local_accept_fee_base(local_base_fee);
 
-	let keychain = ExtKeychain::from_random_seed(false)?;
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false)?;
 
 	let key_id1 = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 
 	let mut tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain {
 			fee: FeeFields::new(42).unwrap(),
 		},
@@ -247,8 +258,8 @@ fn test_fee_fields() -> Result<(), Error> {
 	tx.body.kernels.append(&mut vec![
 		TxKernel::with_features(KernelFeatures::Plain {
 			fee: FeeFields::new(84).unwrap(),
-		}),
-		TxKernel::with_features(KernelFeatures::Plain { fee: 21.into() }),
+		})?,
+		TxKernel::with_features(KernelFeatures::Plain { fee: 21.into() })?,
 	]);
 
 	assert_eq!(tx.fee(), 42 + 84 + 21); // 42+84+21 = 147

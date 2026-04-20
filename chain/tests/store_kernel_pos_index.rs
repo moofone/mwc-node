@@ -22,6 +22,7 @@ use mwc_store;
 mod chain_test_helper;
 use self::chain_test_helper::clean_output_dir;
 use mwc_store::Error;
+use mwc_util::secp_static;
 
 fn setup_test() {
 	mwc_util::init_test_logger();
@@ -35,7 +36,7 @@ fn test_store_kernel_idx() {
 	let chain_dir = ".mwc_idx_1";
 	clean_output_dir(chain_dir);
 
-	let commit = Commitment::from_vec(vec![]);
+	let commit = secp_static::commit_to_zero_value();
 
 	let store = ChainStore::new(0, chain_dir).unwrap();
 	let batch = store.batch_write().unwrap();
@@ -182,7 +183,7 @@ fn test_store_kernel_idx_pop_back() {
 	let chain_dir = ".mwc_idx_2";
 	clean_output_dir(chain_dir);
 
-	let commit = Commitment::from_vec(vec![]);
+	let commit = secp_static::commit_to_zero_value();
 
 	let store = ChainStore::new(0, chain_dir).unwrap();
 	let batch = store.batch_write().unwrap();
@@ -290,7 +291,7 @@ fn test_store_kernel_idx_rewind() {
 	let chain_dir = ".mwc_idx_3";
 	clean_output_dir(chain_dir);
 
-	let commit = Commitment::from_vec(vec![]);
+	let commit = secp_static::commit_to_zero_value();
 
 	let store = ChainStore::new(0, chain_dir).unwrap();
 	let batch = store.batch_write().unwrap();
@@ -391,8 +392,8 @@ fn test_store_kernel_idx_multiple_commits() {
 	let chain_dir = ".mwc_idx_4";
 	clean_output_dir(chain_dir);
 
-	let commit = Commitment::from_vec(vec![]);
-	let commit2 = Commitment::from_vec(vec![1]);
+	let commit = secp_static::commit_to_zero_value();
+	let commit2 = Commitment::from_vec(vec![1; 33]).unwrap();
 
 	let store = ChainStore::new(0, chain_dir).unwrap();
 	let batch = store.batch_write().unwrap();
@@ -479,8 +480,8 @@ fn test_store_kernel_idx_clear() -> Result<(), Error> {
 	let chain_dir = ".mwc_idx_clear";
 	clean_output_dir(chain_dir);
 
-	let commit = Commitment::from_vec(vec![]);
-	let commit2 = Commitment::from_vec(vec![1]);
+	let commit = secp_static::commit_to_zero_value();
+	let commit2 = Commitment::from_vec(vec![1; 33]).unwrap();
 
 	let store = ChainStore::new(0, chain_dir)?;
 	let index = store::nrd_recent_kernel_index();

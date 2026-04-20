@@ -30,6 +30,7 @@ use mwc_crates::rand::prelude::IndexedRandom;
 use mwc_crates::rand::seq::SliceRandom;
 use mwc_crates::rand::{rng, RngExt};
 use mwc_crates::secp::pedersen::RangeProof;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_util::StopState;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -60,7 +61,7 @@ struct SegmenterResponder {
 }
 
 impl SegmenterResponder {
-	pub fn new(chain_src_dir: &str, genesis: Block) -> Self {
+	pub fn new(secp: &Secp256k1, chain_src_dir: &str, genesis: Block) -> Self {
 		let dummy_adapter = Arc::new(NoopAdapter {});
 		debug!(
 			"Reading SegmenterResponder chain, genesis block: {}",
@@ -71,6 +72,7 @@ impl SegmenterResponder {
 		let res = SegmenterResponder {
 			chain: Arc::new(
 				mwc_chain::Chain::init(
+					secp,
 					0,
 					chain_src_dir.into(),
 					dummy_adapter.clone(),
@@ -132,7 +134,12 @@ struct DesegmenterRequestor {
 }
 
 impl DesegmenterRequestor {
-	pub fn new(chain_src_dir: &str, genesis: Block, responder: Arc<SegmenterResponder>) -> Self {
+	pub fn new(
+		secp: &Secp256k1,
+		chain_src_dir: &str,
+		genesis: Block,
+		responder: Arc<SegmenterResponder>,
+	) -> Self {
 		let dummy_adapter = Arc::new(NoopAdapter {});
 		debug!(
 			"Reading DesegmenterRequestor chain, genesis block: {}",
@@ -143,6 +150,7 @@ impl DesegmenterRequestor {
 		let res = DesegmenterRequestor {
 			chain: Arc::new(
 				mwc_chain::Chain::init(
+					secp,
 					0,
 					chain_src_dir.into(),
 					dummy_adapter.clone(),
@@ -372,21 +380,20 @@ impl DesegmenterRequestor {
 	pub fn validate_complete_state(&self, desegmenter: &Desegmenter) {
 		let status = Arc::new(SyncState::new());
 		let stop_state = Arc::new(StopState::new());
-		let secp = self.chain.secp();
 
 		desegmenter.check_update_leaf_set_state().unwrap();
 
 		desegmenter
-			.validate_complete_state(status, stop_state, secp)
+			.validate_complete_state(status, stop_state)
 			.unwrap();
 	}
 }
-fn test_pibd_copy_impl(src_root_dir: &str, dest_root_dir: &str) {
+fn test_pibd_copy_impl(secp: &Secp256k1, src_root_dir: &str, dest_root_dir: &str) {
 	global::set_local_chain_type(global::ChainTypes::Floonet);
 	global::set_local_nrd_enabled(false);
-	let genesis = genesis::genesis_floo(0);
+	let genesis = genesis::genesis_floo(secp, 0);
 
-	let src_responder = Arc::new(SegmenterResponder::new(src_root_dir, genesis.clone()));
+	let src_responder = Arc::new(SegmenterResponder::new(secp, src_root_dir, genesis.clone()));
 
 	let archive_header_height = src_responder
 		.chain
@@ -401,7 +408,7 @@ fn test_pibd_copy_impl(src_root_dir: &str, dest_root_dir: &str) {
 	let pibd_params = Arc::new(PibdParams::new());
 
 	let mut dest_requestor =
-		DesegmenterRequestor::new(dest_root_dir, genesis.clone(), src_responder);
+		DesegmenterRequestor::new(secp, dest_root_dir, genesis.clone(), src_responder);
 
 	let mut header_desegmenter = HeaderHashesDesegmenter::new(
 		genesis_hash,
@@ -439,9 +446,10 @@ fn test_pibd_copy_real() {
 	// if testing against a real chain, insert location here
 	let src_root_dir = format!("/Users/bay/.mwc/floo_orig");
 	let dest_root_dir = format!("/Users/bay/.mwc/floo_copy");
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 
 	//self::chain_test_helper::clean_output_dir(&dest_root_dir);
-	test_pibd_copy_impl(&src_root_dir, &dest_root_dir);
+	test_pibd_copy_impl(&secp, &src_root_dir, &dest_root_dir);
 
 	//self::chain_test_helper::clean_output_dir(&dest_root_dir);
 }
@@ -458,12 +466,14 @@ fn test_chain_validation() {
 
 	global::set_local_chain_type(global::ChainTypes::Mainnet);
 	global::set_local_nrd_enabled(true);
-	let genesis = genesis::genesis_main(0);
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let genesis = genesis::genesis_main(&secp, 0);
 
 	let dummy_adapter = Arc::new(NoopAdapter {});
 
 	// The original chain we're reading from
 	let src_chain = mwc_chain::Chain::init(
+		&secp,
 		0,
 		src_root_dir.into(),
 		dummy_adapter.clone(),
@@ -475,6 +485,7 @@ fn test_chain_validation() {
 	.unwrap();
 
 	let dst_chain = mwc_chain::Chain::init(
+		&secp,
 		0,
 		dest_root_dir.into(),
 		dummy_adapter.clone(),
@@ -578,7 +589,7 @@ fn test_chain_validation() {
 				panic!("block expected to be know");
 			}
 
-			match dst_chain.process_block(block, Options::NONE) {
+			match dst_chain.process_block(&mut secp, block, Options::NONE) {
 				Ok(tip) => debug!("Accepted SOME!!! New tip now at {}", tip.unwrap().height),
 				Err(Error::Orphan(_)) => {}
 				Err(e) => panic!("Unexpected error is occured, {}", e),

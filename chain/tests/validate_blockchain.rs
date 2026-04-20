@@ -20,6 +20,7 @@ use mwc_core::consensus::MWC_BASE;
 use mwc_core::core::hash::Hashed;
 use mwc_core::core::KernelFeatures;
 use mwc_core::{genesis, global, pow};
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use std::sync::Arc;
 
 mod chain_test_helper;
@@ -35,12 +36,14 @@ fn test_chain_validation() {
 
 	global::set_local_chain_type(global::ChainTypes::Mainnet);
 	global::set_local_nrd_enabled(false);
-	let genesis = genesis::genesis_main(0);
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let genesis = genesis::genesis_main(&secp, 0);
 
 	let dummy_adapter = Arc::new(NoopAdapter {});
 
 	// The original chain we're reading from
 	let src_chain = mwc_chain::Chain::init(
+		&secp,
 		0,
 		src_root_dir.into(),
 		dummy_adapter.clone(),

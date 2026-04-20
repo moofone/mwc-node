@@ -42,8 +42,9 @@ fn test_setup() {
 #[test]
 fn too_large_block() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let max_out = global::max_block_weight(0) / BLOCK_OUTPUT_WEIGHT;
 
 	let mut pks = vec![];
@@ -58,6 +59,7 @@ fn too_large_block() {
 
 	parts.append(&mut vec![input(500000, pks.pop().unwrap())]);
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 2.into() },
 		&parts,
 		&keychain,
@@ -68,9 +70,7 @@ fn too_large_block() {
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[tx], &keychain, &builder, &prev, &key_id);
-	assert!(b
-		.validate(0, &BlindingFactor::zero(), keychain.secp())
-		.is_err());
+	assert!(b.validate(0, &BlindingFactor::zero(), &mut secp).is_err());
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn too_large_block() {
 fn very_empty_block() {
 	test_setup();
 	let b = Block::with_header(0, BlockHeader::default(0));
-	let secp = Secp256k1::with_caps(ContextFlag::Commit);
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	assert_eq!(
 		b.verify_coinbase(0, &secp),
 		Err(Error::Secp(SecpError::IncorrectCommitSum))
@@ -92,12 +92,14 @@ fn block_with_nrd_kernel_pre_post_hf3() {
 	// Enable the global NRD feature flag. NRD kernels valid at HF3 at height 9.
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 	global::set_local_nrd_enabled(true);
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let key_id1 = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::NoRecentDuplicate {
 			fee: 2.into(),
 			relative_height: NRDRelativeHeight::new(1440).unwrap(),
@@ -126,7 +128,7 @@ fn block_with_nrd_kernel_pre_post_hf3() {
 	// Block is invalid at header version 3 if it contains an NRD kernel.
 	assert_eq!(b.header.version, HeaderVersion(3));
 	assert_eq!(
-		b.validate(0, &BlindingFactor::zero(), keychain.secp()),
+		b.validate(0, &BlindingFactor::zero(), &mut secp),
 		Err(Error::NRDKernelPreHF3)
 	);
 
@@ -147,9 +149,7 @@ fn block_with_nrd_kernel_pre_post_hf3() {
 	// Block is valid at header version 4 (at HF height) if it contains an NRD kernel.
 	assert_eq!(b.header.height, consensus::TESTING_THIRD_HARD_FORK);
 	assert_eq!(b.header.version, HeaderVersion(4));
-	assert!(b
-		.validate(0, &BlindingFactor::zero(), keychain.secp())
-		.is_ok());
+	assert!(b.validate(0, &BlindingFactor::zero(), &mut secp).is_ok());
 
 	let prev_height = consensus::TESTING_THIRD_HARD_FORK;
 	let prev = BlockHeader {
@@ -167,9 +167,7 @@ fn block_with_nrd_kernel_pre_post_hf3() {
 
 	// Block is valid at header version 4 if it contains an NRD kernel.
 	assert_eq!(b.header.version, HeaderVersion(4));
-	assert!(b
-		.validate(0, &BlindingFactor::zero(), keychain.secp())
-		.is_ok());
+	assert!(b.validate(0, &BlindingFactor::zero(), &mut secp).is_ok());
 }
 
 #[test]
@@ -178,12 +176,14 @@ fn block_with_nrd_kernel_nrd_not_enabled() {
 	// automated testing - HF{1|2|3} at block heights {3, 6, 9}
 	global::set_local_chain_type(global::ChainTypes::AutomatedTesting);
 
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let key_id1 = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::NoRecentDuplicate {
 			fee: 2.into(),
 			relative_height: NRDRelativeHeight::new(1440).unwrap(),
@@ -213,7 +213,7 @@ fn block_with_nrd_kernel_nrd_not_enabled() {
 	// Block is invalid as NRD not enabled.
 	assert_eq!(b.header.version, HeaderVersion(3));
 	assert_eq!(
-		b.validate(0, &BlindingFactor::zero(), keychain.secp()),
+		b.validate(0, &BlindingFactor::zero(), &mut secp),
 		Err(Error::NRDKernelNotEnabled)
 	);
 
@@ -235,7 +235,7 @@ fn block_with_nrd_kernel_nrd_not_enabled() {
 	assert_eq!(b.header.height, consensus::TESTING_THIRD_HARD_FORK);
 	assert_eq!(b.header.version, HeaderVersion(4));
 	assert_eq!(
-		b.validate(0, &BlindingFactor::zero(), keychain.secp()),
+		b.validate(0, &BlindingFactor::zero(), &mut secp),
 		Err(Error::NRDKernelNotEnabled)
 	);
 
@@ -256,7 +256,7 @@ fn block_with_nrd_kernel_nrd_not_enabled() {
 	// Block is invalid as NRD not enabled.
 	assert_eq!(b.header.version, HeaderVersion(4));
 	assert_eq!(
-		b.validate(0, &BlindingFactor::zero(), keychain.secp()),
+		b.validate(0, &BlindingFactor::zero(), &mut secp),
 		Err(Error::NRDKernelNotEnabled)
 	);
 }
@@ -266,14 +266,16 @@ fn block_with_nrd_kernel_nrd_not_enabled() {
 fn block_with_cut_through() {
 	global::set_local_nrd_enabled(false);
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let key_id1 = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
 	let btx1 = tx2i1o();
 	let btx2 = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 2.into() },
 		&[input(7, key_id1), output(5, key_id2.clone())],
 		&keychain,
@@ -290,8 +292,7 @@ fn block_with_cut_through() {
 
 	// block should have been automatically compacted (including reward
 	// output) and should still be valid
-	b.validate(0, &BlindingFactor::zero(), keychain.secp())
-		.unwrap();
+	b.validate(0, &BlindingFactor::zero(), &mut secp).unwrap();
 	assert_eq!(b.inputs().len(), 3);
 	assert_eq!(b.outputs().len(), 3);
 }
@@ -299,8 +300,9 @@ fn block_with_cut_through() {
 #[test]
 fn empty_block_with_coinbase_is_valid() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -327,9 +329,7 @@ fn empty_block_with_coinbase_is_valid() {
 
 	// the block should be valid here (single coinbase output with corresponding
 	// txn kernel)
-	assert!(b
-		.validate(0, &BlindingFactor::zero(), keychain.secp())
-		.is_ok());
+	assert!(b.validate(0, &BlindingFactor::zero(), &mut secp).is_ok());
 }
 
 #[test]
@@ -338,8 +338,9 @@ fn empty_block_with_coinbase_is_valid() {
 // additionally verifying the merkle_inputs_outputs also fails
 fn remove_coinbase_output_flag() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -351,18 +352,18 @@ fn remove_coinbase_output_flag() {
 	};
 
 	assert_eq!(
-		b.verify_coinbase(0, keychain.secp()),
+		b.verify_coinbase(0, &mut secp),
 		Err(Error::CoinbaseSumMismatch)
 	);
 	assert!(b
 		.verify_kernel_sums(
 			b.header.overage(0),
 			b.header.total_kernel_offset(),
-			keychain.secp()
+			&mut secp
 		)
 		.is_ok());
 	assert_eq!(
-		b.validate(0, &BlindingFactor::zero(), keychain.secp()),
+		b.validate(0, &BlindingFactor::zero(), &mut secp),
 		Err(Error::CoinbaseSumMismatch)
 	);
 }
@@ -372,8 +373,9 @@ fn remove_coinbase_output_flag() {
 // invalidates the block and specifically it causes verify_coinbase to fail
 fn remove_coinbase_kernel_flag() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let mut b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -386,14 +388,14 @@ fn remove_coinbase_kernel_flag() {
 
 	// Flipping the coinbase flag results in kernels not summing correctly.
 	assert_eq!(
-		b.verify_coinbase(0, keychain.secp()),
+		b.verify_coinbase(0, &mut secp),
 		Err(Error::Secp(SecpError::IncorrectCommitSum))
 	);
 
 	// Also results in the block no longer validating correctly
 	// because the message being signed on each tx kernel includes the kernel features.
 	assert_eq!(
-		b.validate(0, &BlindingFactor::zero(), keychain.secp()),
+		b.validate(0, &BlindingFactor::zero(), &mut secp),
 		Err(Error::Transaction(transaction::Error::IncorrectSignature))
 	);
 }
@@ -418,8 +420,9 @@ fn serialize_deserialize_header_version() {
 #[test]
 fn serialize_deserialize_block_header() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -450,8 +453,9 @@ fn set_pow(header: &mut BlockHeader) {
 #[test]
 fn deserialize_untrusted_header_weight() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let mut b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -501,8 +505,9 @@ fn deserialize_untrusted_header_weight() {
 fn serialize_deserialize_block() {
 	test_setup();
 	let tx1 = tx1i2o();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[tx1], &keychain, &builder, &prev, &key_id);
@@ -521,8 +526,9 @@ fn serialize_deserialize_block() {
 #[test]
 fn empty_block_serialized_size() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -534,8 +540,9 @@ fn empty_block_serialized_size() {
 #[test]
 fn block_single_tx_serialized_size() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let tx1 = tx1i2o();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
@@ -592,8 +599,9 @@ fn block_single_tx_serialized_size() {
 #[test]
 fn empty_compact_block_serialized_size() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -606,8 +614,9 @@ fn empty_compact_block_serialized_size() {
 #[test]
 fn compact_block_single_tx_serialized_size() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let tx1 = tx1i2o();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
@@ -621,8 +630,9 @@ fn compact_block_single_tx_serialized_size() {
 #[test]
 fn block_10_tx_serialized_size() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 
 	let mut txs = vec![];
 	for _ in 0..10 {
@@ -643,8 +653,9 @@ fn block_10_tx_serialized_size() {
 #[test]
 fn compact_block_10_tx_serialized_size() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 
 	let mut txs = vec![];
 	for _ in 0..10 {
@@ -663,8 +674,9 @@ fn compact_block_10_tx_serialized_size() {
 #[test]
 fn compact_block_hash_with_nonce() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let tx = tx1i2o();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
@@ -699,8 +711,9 @@ fn compact_block_hash_with_nonce() {
 #[test]
 fn convert_block_to_compact_block() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let tx1 = tx1i2o();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
@@ -725,8 +738,9 @@ fn convert_block_to_compact_block() {
 #[test]
 fn hydrate_empty_compact_block() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -740,8 +754,9 @@ fn hydrate_empty_compact_block() {
 #[test]
 fn serialize_deserialize_compact_block() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let tx1 = tx1i2o();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
@@ -768,13 +783,15 @@ fn serialize_deserialize_compact_block() {
 #[test]
 fn same_amount_outputs_copy_range_proof() {
 	test_setup();
-	let keychain = keychain::ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = keychain::ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let key_id1 = keychain::ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = keychain::ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = keychain::ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 1.into() },
 		&[input(7, key_id1), output(3, key_id2), output(3, key_id3)],
 		&keychain,
@@ -799,7 +816,7 @@ fn same_amount_outputs_copy_range_proof() {
 
 	// block should have been automatically compacted (including reward
 	// output) and should still be valid
-	match b.validate(0, &BlindingFactor::zero(), keychain.secp()) {
+	match b.validate(0, &BlindingFactor::zero(), &mut secp) {
 		Err(Error::Transaction(transaction::Error::Secp(SecpError::InvalidRangeProof))) => {}
 		_ => panic!("Bad range proof should be invalid"),
 	}
@@ -809,13 +826,15 @@ fn same_amount_outputs_copy_range_proof() {
 #[test]
 fn wrong_amount_range_proof() {
 	test_setup();
-	let keychain = keychain::ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = keychain::ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let key_id1 = keychain::ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = keychain::ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = keychain::ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
 	let tx1 = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 1.into() },
 		&[
 			input(7, key_id1.clone()),
@@ -827,6 +846,7 @@ fn wrong_amount_range_proof() {
 	)
 	.unwrap();
 	let tx2 = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain { fee: 1.into() },
 		&[input(7, key_id1), output(2, key_id2), output(4, key_id3)],
 		&keychain,
@@ -851,7 +871,7 @@ fn wrong_amount_range_proof() {
 
 	// block should have been automatically compacted (including reward
 	// output) and should still be valid
-	match b.validate(0, &BlindingFactor::zero(), keychain.secp()) {
+	match b.validate(0, &BlindingFactor::zero(), &mut secp) {
 		Err(Error::Transaction(transaction::Error::Secp(SecpError::InvalidRangeProof))) => {}
 		_ => panic!("Bad range proof should be invalid"),
 	}
@@ -860,8 +880,9 @@ fn wrong_amount_range_proof() {
 #[test]
 fn validate_header_proof() {
 	test_setup();
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 	let prev = BlockHeader::default(0);
 	let key_id = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let b = new_block(&[], &keychain, &builder, &prev, &key_id);
@@ -901,15 +922,17 @@ fn test_verify_cut_through_plain() -> Result<(), Error> {
 	global::set_local_chain_type(global::ChainTypes::UserTesting);
 	global::set_local_nrd_enabled(false);
 
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 
 	let key_id1 = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain {
 			fee: FeeFields::zero(),
 		},
@@ -931,7 +954,7 @@ fn test_verify_cut_through_plain() -> Result<(), Error> {
 
 	// The block should fail validation due to cut-through.
 	assert_eq!(
-		block.validate(0, &BlindingFactor::zero(), keychain.secp()),
+		block.validate(0, &BlindingFactor::zero(), &mut secp),
 		Err(Error::Transaction(transaction::Error::CutThrough))
 	);
 
@@ -952,7 +975,7 @@ fn test_verify_cut_through_plain() -> Result<(), Error> {
 		.replace_outputs(outputs);
 
 	// Block validates successfully after applying cut-through.
-	block.validate(0, &BlindingFactor::zero(), keychain.secp())?;
+	block.validate(0, &BlindingFactor::zero(), &mut secp)?;
 
 	// Block validates via lightweight "read" validation.
 	block.validate_read(0)?;
@@ -968,15 +991,17 @@ fn test_verify_cut_through_coinbase() -> Result<(), Error> {
 	global::set_local_chain_type(global::ChainTypes::UserTesting);
 	global::set_local_nrd_enabled(false);
 
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
 
 	let key_id1 = ExtKeychain::derive_key_id(1, 1, 0, 0, 0).unwrap();
 	let key_id2 = ExtKeychain::derive_key_id(1, 2, 0, 0, 0).unwrap();
 	let key_id3 = ExtKeychain::derive_key_id(1, 3, 0, 0, 0).unwrap();
 
-	let builder = ProofBuilder::new(&keychain).unwrap();
+	let builder = ProofBuilder::new(&secp, &keychain).unwrap();
 
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::Plain {
 			fee: FeeFields::zero(),
 		},
@@ -1001,7 +1026,7 @@ fn test_verify_cut_through_coinbase() -> Result<(), Error> {
 
 	// The block should fail validation due to cut-through.
 	assert_eq!(
-		block.validate(0, &BlindingFactor::zero(), keychain.secp()),
+		block.validate(0, &BlindingFactor::zero(), &mut secp),
 		Err(Error::Transaction(transaction::Error::CutThrough))
 	);
 
@@ -1022,7 +1047,7 @@ fn test_verify_cut_through_coinbase() -> Result<(), Error> {
 		.replace_outputs(outputs);
 
 	// Block validates successfully after applying cut-through.
-	block.validate(0, &BlindingFactor::zero(), keychain.secp())?;
+	block.validate(0, &BlindingFactor::zero(), &mut secp)?;
 
 	// Block validates via lightweight "read" validation.
 	block.validate_read(0)?;

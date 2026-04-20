@@ -23,12 +23,14 @@ use mwc_core::core::{Block, KernelFeatures, NRDRelativeHeight, Transaction};
 use mwc_core::libtx::{build, reward, ProofBuilder};
 use mwc_core::{consensus, global, pow};
 use mwc_crates::chrono::Duration;
+use mwc_crates::secp::{ContextFlag, Secp256k1};
 use mwc_keychain::{ExtKeychain, ExtKeychainPath, Identifier, Keychain};
 
 fn build_block<K>(chain: &Chain, keychain: &K, key_id: &Identifier, txs: Vec<Transaction>) -> Block
 where
 	K: Keychain,
 {
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
 	let prev = chain.head_header().unwrap();
 	let mut cache_values = VecDeque::new();
 	let next_header_info =
@@ -37,12 +39,12 @@ where
 	let reward = reward::output(
 		0,
 		keychain,
-		&ProofBuilder::new(keychain).unwrap(),
+		&ProofBuilder::new(&secp, keychain).unwrap(),
 		key_id,
 		fee,
 		false,
 		prev.height + 1,
-		chain.secp(),
+		&mut secp,
 	)
 	.unwrap();
 
@@ -52,14 +54,14 @@ where
 		&txs,
 		next_header_info.clone().difficulty,
 		reward,
-		chain.secp(),
+		&mut secp,
 	)
 	.unwrap();
 
 	block.header.timestamp = prev.timestamp + Duration::seconds(60);
 	block.header.pow.secondary_scaling = next_header_info.secondary_scaling;
 
-	chain.set_txhashset_roots(&mut block).unwrap();
+	chain.set_txhashset_roots(&secp, &mut block).unwrap();
 
 	let edge_bits = global::min_edge_bits(0);
 	block.header.pow.proof.edge_bits = edge_bits;
@@ -85,15 +87,18 @@ fn mine_block_with_nrd_kernel_and_nrd_feature_enabled() {
 	let chain_dir = ".mwc.nrd_kernel";
 	clean_output_dir(chain_dir);
 
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let pb = ProofBuilder::new(&keychain).unwrap();
-	let genesis = genesis_block(&keychain);
-	let chain = init_chain(chain_dir, genesis.clone());
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let pb = ProofBuilder::new(&secp, &keychain).unwrap();
+	let genesis = genesis_block(&mut secp, &keychain);
+	let chain = init_chain(&secp, chain_dir, genesis.clone());
 
 	for n in 1..9 {
 		let key_id = ExtKeychainPath::new(1, n, 0, 0, 0).to_identifier().unwrap();
 		let block = build_block(&chain, &keychain, &key_id, vec![]);
-		chain.process_block(block, Options::MINE).unwrap();
+		chain
+			.process_block(&mut secp, block, Options::MINE)
+			.unwrap();
 	}
 
 	assert_eq!(chain.head().unwrap().height, 8);
@@ -101,6 +106,7 @@ fn mine_block_with_nrd_kernel_and_nrd_feature_enabled() {
 	let key_id1 = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 	let key_id2 = ExtKeychainPath::new(1, 2, 0, 0, 0).to_identifier().unwrap();
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::NoRecentDuplicate {
 			fee: 20000.into(),
 			relative_height: NRDRelativeHeight::new(1440).unwrap(),
@@ -116,8 +122,10 @@ fn mine_block_with_nrd_kernel_and_nrd_feature_enabled() {
 
 	let key_id9 = ExtKeychainPath::new(1, 9, 0, 0, 0).to_identifier().unwrap();
 	let block = build_block(&chain, &keychain, &key_id9, vec![tx]);
-	chain.process_block(block, Options::MINE).unwrap();
-	chain.validate(false).unwrap();
+	chain
+		.process_block(&mut secp, block, Options::MINE)
+		.unwrap();
+	chain.validate(&secp, false).unwrap();
 
 	clean_output_dir(chain_dir);
 }
@@ -132,15 +140,18 @@ fn mine_invalid_block_with_nrd_kernel_and_nrd_feature_enabled_before_hf() {
 	let chain_dir = ".mwc.invalid_nrd_kernel";
 	clean_output_dir(chain_dir);
 
-	let keychain = ExtKeychain::from_random_seed(false).unwrap();
-	let pb = ProofBuilder::new(&keychain).unwrap();
-	let genesis = genesis_block(&keychain);
-	let chain = init_chain(chain_dir, genesis.clone());
+	let mut secp = Secp256k1::with_caps(ContextFlag::Commit).unwrap();
+	let keychain = ExtKeychain::from_random_seed(&secp, false).unwrap();
+	let pb = ProofBuilder::new(&secp, &keychain).unwrap();
+	let genesis = genesis_block(&mut secp, &keychain);
+	let chain = init_chain(&secp, chain_dir, genesis.clone());
 
 	for n in 1..8 {
 		let key_id = ExtKeychainPath::new(1, n, 0, 0, 0).to_identifier().unwrap();
 		let block = build_block(&chain, &keychain, &key_id, vec![]);
-		chain.process_block(block, Options::MINE).unwrap();
+		chain
+			.process_block(&mut secp, block, Options::MINE)
+			.unwrap();
 	}
 
 	assert_eq!(chain.head().unwrap().height, 7);
@@ -148,6 +159,7 @@ fn mine_invalid_block_with_nrd_kernel_and_nrd_feature_enabled_before_hf() {
 	let key_id1 = ExtKeychainPath::new(1, 1, 0, 0, 0).to_identifier().unwrap();
 	let key_id2 = ExtKeychainPath::new(1, 2, 0, 0, 0).to_identifier().unwrap();
 	let tx = build::transaction(
+		&mut secp,
 		KernelFeatures::NoRecentDuplicate {
 			fee: 20000.into(),
 			relative_height: NRDRelativeHeight::new(1440).unwrap(),
@@ -163,7 +175,7 @@ fn mine_invalid_block_with_nrd_kernel_and_nrd_feature_enabled_before_hf() {
 
 	let key_id8 = ExtKeychainPath::new(1, 8, 0, 0, 0).to_identifier().unwrap();
 	let block = build_block(&chain, &keychain, &key_id8, vec![tx]);
-	let res = chain.process_block(block, Options::MINE);
+	let res = chain.process_block(&mut secp, block, Options::MINE);
 	assert!(res.is_err());
 	clean_output_dir(chain_dir);
 }
